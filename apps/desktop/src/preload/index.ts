@@ -24,4 +24,14 @@ contextBridge.exposeInMainWorld('cortex', {
     ipcRenderer.on('conversation:event', listener);
     return () => ipcRenderer.removeListener('conversation:event', listener);
   },
+  listWorkspaces: () => ipcRenderer.invoke('workspace:list') as Promise<Array<{ id: string; name: string }>>,
+  chooseWorkspace: () => ipcRenderer.invoke('workspace:choose') as Promise<{ id: string; name: string } | null>,
+  revokeWorkspace: (id: string) => ipcRenderer.invoke('workspace:revoke', id) as Promise<void>,
+  listWorkspaceFiles: (id: string, path: string) => ipcRenderer.invoke('workspace:files', { id, path }) as Promise<Array<{ name: string; kind: 'file' | 'directory' | 'symlink' | 'other'; size: number }>>,
+  readWorkspaceFile: (id: string, path: string) => ipcRenderer.invoke('workspace:read', { id, path }) as Promise<{ content: string; size: number }>,
+  writeWorkspaceFile: (id: string, path: string, content: string) => ipcRenderer.invoke('workspace:write', { id, path, content }) as Promise<{ size: number }>,
+  createWorkspaceFolder: (id: string, path: string) => ipcRenderer.invoke('workspace:mkdir', { id, path }) as Promise<void>,
+  moveWorkspaceItem: (id: string, path: string, destination: string) => ipcRenderer.invoke('workspace:move', { id, path, destination }) as Promise<void>,
+  deleteWorkspaceItem: (id: string, path: string) => ipcRenderer.invoke('workspace:delete', { id, path }) as Promise<{ cancelled: boolean }>,
+  searchWorkspaceFiles: (id: string, query: string) => ipcRenderer.invoke('workspace:search', { id, query }) as Promise<Array<{ path: string; kind: 'file' | 'directory' }>>,
 });

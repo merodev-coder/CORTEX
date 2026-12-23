@@ -1,6 +1,7 @@
-import { app, BrowserWindow, ipcMain, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { WorkspaceFileService } from './workspaces.js';
 
 const backendOrigin = 'http://127.0.0.1:4317';
 const streamControllers = new Map<string, AbortController>();
@@ -9,6 +10,10 @@ const conversationId = z.string().uuid();
 const createConversationInput = z.object({ model: z.string().trim().min(1).max(200) }).strict();
 const modelInput = z.object({ id: conversationId, model: z.string().trim().min(1).max(200) }).strict();
 const sendInput = z.object({ id: conversationId, content: z.string().trim().min(1).max(16_000), requestId: z.string().uuid(), retry: z.boolean().optional() }).strict();
+const workspacePathInput = z.object({ id: conversationId, path: z.string().max(2000).default('') }).strict();
+const workspaceFileInput = z.object({ id: conversationId, path: z.string().min(1).max(2000) }).strict();
+const workspaceWriteInput = workspaceFileInput.extend({ content: z.string().max(2_100_000) }).strict();
+const workspaceMoveInput = workspaceFileInput.extend({ destination: z.string().min(1).max(2000) }).strict();
 
 async function backendJson(path: string, init?: RequestInit): Promise<unknown> {
   const response = await fetch(`${backendOrigin}${path}`, { ...init, signal: AbortSignal.timeout(10_000) });
@@ -20,7 +25,7 @@ async function backendJson(path: string, init?: RequestInit): Promise<unknown> {
   return payload;
 }
 
-function registerBackendHandlers(): void {
+function registerBackendHandlers(workspaces: WorkspaceFileService): void {
   ipcMain.handle('app:open-project', async () => {
     await shell.openExternal('https://github.com/merodev-coder/CORTEX');
   });
@@ -115,6 +120,64 @@ function registerBackendHandlers(): void {
     if (typeof requestId !== 'string') return;
     streamControllers.get(requestId)?.abort();
   });
+  ipcMain.handle('workspace:list', () => workspaces.listWorkspaces().map(({ id, name }) => ({ id, name })));
+  ipcMain.handle('workspace:choose', async () => {
+    const result = await dialog.showOpenDialog({ title: 'Choose a CORTEX workspace', properties: ['openDirectory', 'createDirectory'] });
+    const directory = result.filePaths[0];
+    if (result.canceled || !directory) return null;
+    const { id, name } = await workspaces.grantDirectory(directory);
+    return { id, name };
+  });
+  ipcMain.handle('workspace:revoke', async (_event, id: unknown) => {
+    const parsed = conversationId.safeParse(id);
+    if (!parsed.success) throw new Error('Invalid workspace id');
+    await workspaces.revoke(parsed.data);
+  });
+  ipcMain.handle('workspace:files', (_event, input: unknown) => {
+    const parsed = workspacePathInput.safeParse(input);
+    if (!parsed.success) throw new Error('Invalid workspace path');
+    return workspaces.list(parsed.data.id, parsed.data.path);
+  });
+  ipcMain.handle('workspace:read', (_event, input: unknown) => {
+    const parsed = workspaceFileInput.safeParse(input);
+    if (!parsed.success) throw new Error('Invalid workspace file');
+    return workspaces.read(parsed.data.id, parsed.data.path);
+  });
+  ipcMain.handle('workspace:write', (_event, input: unknown) => {
+    const parsed = workspaceWriteInput.safeParse(input);
+    if (!parsed.success) throw new Error('Invalid file contents');
+    return workspaces.write(parsed.data.id, parsed.data.path, parsed.data.content);
+  });
+  ipcMain.handle('workspace:mkdir', (_event, input: unknown) => {
+    const parsed = workspaceFileInput.safeParse(input);
+    if (!parsed.success) throw new Error('Invalid workspace folder');
+    return workspaces.createFolder(parsed.data.id, parsed.data.path);
+  });
+  ipcMain.handle('workspace:move', (_event, input: unknown) => {
+    const parsed = workspaceMoveInput.safeParse(input);
+    if (!parsed.success) throw new Error('Invalid workspace move');
+    return workspaces.move(parsed.data.id, parsed.data.path, parsed.data.destination);
+  });
+  ipcMain.handle('workspace:delete', async (_event, input: unknown) => {
+    const parsed = workspaceFileInput.safeParse(input);
+    if (!parsed.success) throw new Error('Invalid workspace path');
+    const grant = workspaces.listWorkspaces().find((item) => item.id === parsed.data.id);
+    if (!grant) throw new Error('Workspace is not granted');
+    const confirmation = await dialog.showMessageBox({
+      type: 'warning', title: 'Delete workspace item?',
+      message: `Delete “${parsed.data.path}” from ${grant.name}?`,
+      detail: 'This permanently removes the selected file or folder from your device.',
+      buttons: ['Cancel', 'Delete'], defaultId: 0, cancelId: 0, noLink: true,
+    });
+    if (confirmation.response !== 1) return { cancelled: true };
+    await workspaces.delete(parsed.data.id, parsed.data.path);
+    return { cancelled: false };
+  });
+  ipcMain.handle('workspace:search', (_event, input: unknown) => {
+    const parsed = z.object({ id: conversationId, query: z.string().trim().min(1).max(200) }).strict().safeParse(input);
+    if (!parsed.success) throw new Error('Invalid workspace search');
+    return workspaces.search(parsed.data.id, parsed.data.query);
+  });
 }
 
 async function createWindow(): Promise<void> {
@@ -156,7 +219,9 @@ app.whenReady().then(async () => {
       },
     });
   });
-  registerBackendHandlers();
+  const workspaces = new WorkspaceFileService(join(app.getPath('userData'), 'workspace-grants.json'));
+  await workspaces.initialize();
+  registerBackendHandlers(workspaces);
   await createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) void createWindow();

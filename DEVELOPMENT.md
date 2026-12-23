@@ -2,7 +2,7 @@
 
 ## Foundation milestone
 
-The current foundation includes a Fastify health endpoint, local SQLite/Drizzle migrations, task-state endpoints, a loopback-only Ollama adapter with NDJSON streaming, persisted conversations/messages, a workspace path grant service, a React landing page, an Electron security shell, and Vitest coverage for backend behavior. The default local model is `llama3.2:3b`; override it with `OLLAMA_DEFAULT_MODEL`. To use the Ollama routes, run Ollama locally and set `OLLAMA_BASE_URL` only to its loopback HTTP address; the backend rejects remote hosts in offline mode. No model is downloaded by CORTEX.
+The current foundation includes a Fastify health endpoint, local SQLite/Drizzle migrations, task-state endpoints, a loopback-only Ollama adapter with NDJSON streaming, persisted conversations/messages, a workspace path grant service, a React landing page, and an Electron security shell. The desktop app also provides a scoped file browser: choose a folder, then list, read, edit, create, rename, search, or confirm deletion of items inside that grant. Deletion events are recorded in the app's local data directory. This desktop file browser does not grant the AI model file access or execute model-generated tools. The default local model is `llama3.2:3b`; override it with `OLLAMA_DEFAULT_MODEL`. To use the Ollama routes, run Ollama locally and set `OLLAMA_BASE_URL` only to its loopback HTTP address; the backend rejects remote hosts in offline mode. No model is downloaded by CORTEX.
 
 ## Prerequisites
 

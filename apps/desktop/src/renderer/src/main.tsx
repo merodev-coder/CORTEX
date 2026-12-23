@@ -10,6 +10,8 @@ type OllamaStatus = {
 type Conversation = { id: string; title: string; model: string; updatedAt: number };
 type Message = { id: string; role: 'system' | 'user' | 'assistant'; content: string; createdAt: number };
 type ConversationEvent = { requestId: string; event: string; data: unknown };
+type Workspace = { id: string; name: string };
+type WorkspaceEntry = { name: string; kind: 'file' | 'directory' | 'symlink' | 'other'; size: number };
 
 const newId = () => crypto.randomUUID();
 
@@ -27,6 +29,16 @@ declare global {
       streamMessage: (id: string, content: string, requestId: string, retry?: boolean) => void;
       cancelMessage: (requestId: string) => void;
       onConversationEvent: (callback: (event: { requestId: string; event: string; data: unknown }) => void) => () => void;
+      listWorkspaces: () => Promise<Workspace[]>;
+      chooseWorkspace: () => Promise<Workspace | null>;
+      revokeWorkspace: (id: string) => Promise<void>;
+      listWorkspaceFiles: (id: string, path: string) => Promise<WorkspaceEntry[]>;
+      readWorkspaceFile: (id: string, path: string) => Promise<{ content: string; size: number }>;
+      writeWorkspaceFile: (id: string, path: string, content: string) => Promise<{ size: number }>;
+      createWorkspaceFolder: (id: string, path: string) => Promise<void>;
+      moveWorkspaceItem: (id: string, path: string, destination: string) => Promise<void>;
+      deleteWorkspaceItem: (id: string, path: string) => Promise<{ cancelled: boolean }>;
+      searchWorkspaceFiles: (id: string, query: string) => Promise<Array<{ path: string; kind: 'file' | 'directory' }>>;
     };
   }
 }
@@ -34,7 +46,7 @@ declare global {
 function App() {
   const [backend, setBackend] = useState<'checking' | 'online' | 'offline'>('checking');
   const [ollama, setOllama] = useState<OllamaStatus | null>(null);
-  const [view, setView] = useState<'overview' | 'chat'>('overview');
+  const [view, setView] = useState<'overview' | 'chat' | 'files'>('overview');
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -43,6 +55,18 @@ function App() {
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retryPrompt, setRetryPrompt] = useState<string | null>(null);
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [workspaceId, setWorkspaceId] = useState<string | null>(null);
+  const [workspacePath, setWorkspacePath] = useState('');
+  const [workspaceEntries, setWorkspaceEntries] = useState<WorkspaceEntry[]>([]);
+  const [openFilePath, setOpenFilePath] = useState<string | null>(null);
+  const [openFileContent, setOpenFileContent] = useState('');
+  const [fileSearch, setFileSearch] = useState('');
+  const [fileSearchResults, setFileSearchResults] = useState<Array<{ path: string; kind: 'file' | 'directory' }>>([]);
+  const [fileMessage, setFileMessage] = useState<string | null>(null);
+  const [fileBusy, setFileBusy] = useState(false);
+  const searchSequence = React.useRef(0);
+  const savedFile = React.useRef<{ path: string | null; content: string }>({ path: null, content: '' });
   const lastPrompt = React.useRef<string | null>(null);
   const activeRequest = React.useRef<string | null>(null);
 
@@ -58,6 +82,10 @@ function App() {
 
   useEffect(() => {
     void refresh();
+    void window.cortex.listWorkspaces().then((items) => {
+      setWorkspaces(items);
+      if (items[0]) { setWorkspaceId(items[0].id); void loadWorkspaceDirectory(items[0].id, ''); }
+    }).catch(() => setFileMessage('Could not load saved workspace grants.'));
     const timer = window.setInterval(() => void refresh(), 15_000);
     return () => window.clearInterval(timer);
   }, []);
@@ -158,6 +186,147 @@ function App() {
     if (activeRequest.current) window.cortex.cancelMessage(activeRequest.current);
   };
 
+  const canLeaveOpenFile = () => {
+    if (!openFilePath || openFilePath !== savedFile.current.path || openFileContent === savedFile.current.content) return true;
+    if (!window.confirm('Discard your unsaved changes to this file?')) return false;
+    savedFile.current = { path: null, content: '' };
+    setOpenFilePath(null);
+    setOpenFileContent('');
+    return true;
+  };
+
+  const loadWorkspaceDirectory = async (id: string, path: string) => {
+    if (!canLeaveOpenFile()) return;
+    searchSequence.current += 1;
+    try {
+      const entries = await window.cortex.listWorkspaceFiles(id, path);
+      setWorkspaceId(id);
+      setWorkspacePath(path);
+      setWorkspaceEntries(entries);
+      setFileSearch('');
+      setFileSearchResults([]);
+      setOpenFilePath(null);
+      setOpenFileContent('');
+      setFileMessage(null);
+    } catch (error) {
+      setFileMessage(error instanceof Error ? error.message : 'Could not open that folder.');
+    }
+  };
+
+  const chooseWorkspace = async () => {
+    try {
+      const selected = await window.cortex.chooseWorkspace();
+      if (!selected) return;
+      const items = await window.cortex.listWorkspaces();
+      setWorkspaces(items);
+      await loadWorkspaceDirectory(selected.id, '');
+      setView('files');
+    } catch (error) { setFileMessage(error instanceof Error ? error.message : 'Could not grant that workspace.'); }
+  };
+
+  const openWorkspaceItem = async (entry: WorkspaceEntry) => {
+    if (!workspaceId || entry.kind === 'symlink' || entry.kind === 'other') return;
+    const path = workspacePath ? `${workspacePath}/${entry.name}` : entry.name;
+    if (entry.kind === 'directory') { await loadWorkspaceDirectory(workspaceId, path); return; }
+    if (!canLeaveOpenFile()) return;
+    try {
+      const file = await window.cortex.readWorkspaceFile(workspaceId, path);
+      setOpenFilePath(path);
+      setOpenFileContent(file.content);
+      savedFile.current = { path, content: file.content };
+      setFileMessage(null);
+    } catch (error) { setFileMessage(error instanceof Error ? error.message : 'Could not read that file.'); }
+  };
+
+  const openRelativeWorkspacePath = async (path: string, kind: 'file' | 'directory') => {
+    if (!workspaceId) return;
+    if (kind === 'directory') { await loadWorkspaceDirectory(workspaceId, path); return; }
+    if (!canLeaveOpenFile()) return;
+    try {
+      const file = await window.cortex.readWorkspaceFile(workspaceId, path);
+      setWorkspacePath(path.split('/').slice(0, -1).join('/'));
+      setOpenFilePath(path);
+      setOpenFileContent(file.content);
+      savedFile.current = { path, content: file.content };
+      setFileMessage(null);
+    } catch (error) { setFileMessage(error instanceof Error ? error.message : 'Could not read that file.'); }
+  };
+
+  const createWorkspaceItem = async (kind: 'file' | 'folder') => {
+    if (!workspaceId) return;
+    const name = window.prompt(kind === 'file' ? 'New file name' : 'New folder name');
+    if (!name?.trim()) return;
+    const path = workspacePath ? `${workspacePath}/${name.trim()}` : name.trim();
+    try {
+      if (kind === 'folder') await window.cortex.createWorkspaceFolder(workspaceId, path);
+      else await window.cortex.writeWorkspaceFile(workspaceId, path, '');
+      await loadWorkspaceDirectory(workspaceId, workspacePath);
+      setFileMessage(`${kind === 'file' ? 'File' : 'Folder'} created.`);
+    } catch (error) { setFileMessage(error instanceof Error ? error.message : 'Could not create that item.'); }
+  };
+
+  const saveWorkspaceFile = async () => {
+    if (!workspaceId || !openFilePath) return;
+    setFileBusy(true);
+    try {
+      await window.cortex.writeWorkspaceFile(workspaceId, openFilePath, openFileContent);
+      savedFile.current = { path: openFilePath, content: openFileContent };
+      setFileMessage('Saved locally.');
+    } catch (error) { setFileMessage(error instanceof Error ? error.message : 'Could not save that file.'); }
+    finally { setFileBusy(false); }
+  };
+
+  const deleteWorkspaceItem = async (entry: WorkspaceEntry) => {
+    if (!workspaceId) return;
+    const path = workspacePath ? `${workspacePath}/${entry.name}` : entry.name;
+    if (openFilePath && (openFilePath === path || openFilePath.startsWith(`${path}/`)) && !canLeaveOpenFile()) return;
+    try {
+      const result = await window.cortex.deleteWorkspaceItem(workspaceId, path);
+      if (!result.cancelled) await loadWorkspaceDirectory(workspaceId, workspacePath);
+    } catch (error) { setFileMessage(error instanceof Error ? error.message : 'Could not delete that item.'); }
+  };
+
+  const renameWorkspaceItem = async (entry: WorkspaceEntry) => {
+    if (!workspaceId) return;
+    const oldPath = workspacePath ? `${workspacePath}/${entry.name}` : entry.name;
+    if (openFilePath && (openFilePath === oldPath || openFilePath.startsWith(`${oldPath}/`)) && !canLeaveOpenFile()) return;
+    const newName = window.prompt('Rename item', entry.name);
+    if (!newName?.trim() || newName.trim() === entry.name) return;
+    if (/[\\/]/.test(newName.trim()) || newName.trim() === '.' || newName.trim() === '..') { setFileMessage('Use a single item name without path separators.'); return; }
+    const destination = workspacePath ? `${workspacePath}/${newName.trim()}` : newName.trim();
+    try {
+      await window.cortex.moveWorkspaceItem(workspaceId, oldPath, destination);
+      await loadWorkspaceDirectory(workspaceId, workspacePath);
+      setFileMessage('Item renamed.');
+    } catch (error) { setFileMessage(error instanceof Error ? error.message : 'Could not rename that item.'); }
+  };
+
+  const revokeWorkspace = async () => {
+    if (!workspaceId || !canLeaveOpenFile() || !window.confirm('Remove CORTEX access to this workspace? Your files will not be deleted.')) return;
+    try {
+      await window.cortex.revokeWorkspace(workspaceId);
+      const remaining = await window.cortex.listWorkspaces();
+      setWorkspaces(remaining);
+      setWorkspaceId(null);
+      setWorkspacePath('');
+      setWorkspaceEntries([]);
+      setOpenFilePath(null);
+      if (remaining[0]) await loadWorkspaceDirectory(remaining[0].id, '');
+    } catch (error) { setFileMessage(error instanceof Error ? error.message : 'Could not remove that grant.'); }
+  };
+
+  const searchWorkspace = async (query: string) => {
+    setFileSearch(query);
+    const request = ++searchSequence.current;
+    if (!workspaceId || !query.trim()) { setFileSearchResults([]); return; }
+    try {
+      const results = await window.cortex.searchWorkspaceFiles(workspaceId, query);
+      if (request === searchSequence.current) setFileSearchResults(results);
+    } catch (error) {
+      if (request === searchSequence.current) setFileMessage(error instanceof Error ? error.message : 'Search failed.');
+    }
+  };
+
   return (
     <div className="desktop-shell">
       <aside className="sidebar">
@@ -166,8 +335,8 @@ function App() {
           <button className={view === 'overview' ? 'active' : ''} onClick={() => setView('overview')}><span>◌</span> Overview</button>
           <button className={view === 'chat' ? 'active' : ''} onClick={() => setView('chat')}><span>◌</span> Chat</button>
           <button onClick={() => setView('overview')}><span>▱</span> Projects</button>
+          <button className={view === 'files' ? 'active' : ''} onClick={() => setView('files')}><span>▤</span> Files</button>
           <a href="#agent"><span>⠿</span> Agent</a>
-          <a href="#files"><span>▤</span> Files</a>
           <a href="#settings"><span>⚙</span> Settings</a>
         </nav>
         <div className="conversation-list">
@@ -177,7 +346,7 @@ function App() {
         <div className="backend-card"><i className={ollama?.running ? 'online' : backend === 'checking' ? 'checking' : 'offline'} /><div><b>{ollama?.running ? 'Ollama connected' : 'Local AI'}</b><small>{ollama?.running ? `${ollama.models.length} models available` : ollama?.installed ? 'Start Ollama to chat' : 'Install Ollama to continue'}</small></div></div>
       </aside>
       <main className="dashboard" id="home">
-        <header className="windowbar"><span>{view === 'chat' ? 'Local conversation' : 'Personal workspace'}</span><div className="window-actions"><span className="privacy"><i className={ollama?.running ? 'online' : ''} /> {ollama?.running ? 'Ollama · local only' : 'Local-first runtime'}</span><GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" onClick={() => void window.cortex.openProject()}>Project ↗</GlassButton></div></header>
+        <header className="windowbar"><span>{view === 'chat' ? 'Local conversation' : view === 'files' ? 'Permitted files' : 'Personal workspace'}</span><div className="window-actions"><span className="privacy"><i className={ollama?.running ? 'online' : ''} /> {ollama?.running ? 'Ollama · local only' : 'Local-first runtime'}</span><GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" onClick={() => void window.cortex.openProject()}>Project ↗</GlassButton></div></header>
         {view === 'chat' ? <section className="chat-view">
           <header className="chat-header"><div><p className="eyebrow">PRIVATE BY DEFAULT · RUNNING ON THIS DEVICE</p><h1>{selectedId ? conversations.find((item) => item.id === selectedId)?.title ?? 'Conversation' : 'Start a conversation'}</h1></div><label className="model-picker">LOCAL MODEL<select value={selectedModel} onChange={async (event) => { const model = event.target.value; if (selectedId) { try { await window.cortex.selectConversationModel(selectedId, model); } catch { setError('Could not select this model.'); return; } } setSelectedModel(model); }} disabled={!ollama?.models.length || generating}><option value="llama3.2:3b" disabled={!ollama?.models.includes('llama3.2:3b')}>Choose installed model</option>{ollama?.models.filter((model) => /llama/i.test(model)).map((model) => <option key={model} value={model}>{model}</option>)}{ollama?.models.filter((model) => !/llama/i.test(model)).map((model) => <option key={model} value={model}>{model} · local</option>)}</select></label></header>
           {backend !== 'checking' && (!ollama?.running || !ollama.models.length) && <div className="setup-note"><b>{backend === 'offline' ? 'Start the CORTEX local backend first.' : !ollama?.running ? ollama?.installed ? 'Ollama is installed but not running.' : 'Ollama was not detected on PATH.' : 'Ollama is running, but no models are installed.'}</b><span>{backend === 'offline' ? 'Run npm run dev from the repository to start the backend and desktop app.' : <>Install or start Ollama, then pull a local model. Recommended for this device: <code>{ollama?.recommendedModel ?? 'llama3.2:3b'}</code> · run <code>ollama pull {ollama?.recommendedModel ?? 'llama3.2:3b'}</code> in your terminal. CORTEX will not download models automatically.</>}</span></div>}
@@ -185,6 +354,21 @@ function App() {
           <div className="message-scroll" aria-live="polite">{messages.length === 0 && <div className="empty-chat"><span className="empty-orb">C</span><h2>What would you like to think through?</h2><p>Your messages stay in local conversation storage. Responses use the selected Ollama model on this machine.</p></div>}{messages.map((message) => <article className={`message ${message.role}`} key={message.id}><span className="message-role">{message.role === 'assistant' ? 'CORTEX' : 'YOU'}</span><p>{message.content}</p></article>)}{generating && <div className="thinking"><i /><i /><i /> Thinking locally…</div>}</div>
           <form className="composer" onSubmit={(event) => void sendMessage(event)}><textarea aria-label="Message CORTEX" placeholder={ollama?.running ? 'Ask anything…' : 'Start Ollama and install a model to chat'} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} disabled={!ollama?.running || generating} rows={2} />{generating ? <button type="button" className="stop-button" onClick={stopGeneration}>Stop response</button> : <button type="submit" className="send-button" disabled={!draft.trim() || !ollama?.running}>Send <span>↗</span></button>}</form>
           <p className="chat-footnote">Local inference through Ollama · No prompt is sent to a cloud provider</p>
+        </section> : view === 'files' ? <section className="files-view">
+          <header className="files-header"><div><p className="eyebrow">USER-GRANTED ACCESS · LOCAL FILES</p><h1>Workspace files.</h1></div><GlassButton size="md" material="tinted" className="bg-[#723CD6] text-white" onClick={() => void chooseWorkspace()}>Choose folder</GlassButton></header>
+          <div className="files-toolbar">
+            <label className="workspace-picker">WORKSPACE<select value={workspaceId ?? ''} onChange={(event) => { const id = event.target.value; if (id) void loadWorkspaceDirectory(id, ''); }}><option value="" disabled>Choose a permitted folder</option>{workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}</select></label>
+            <label className="file-search">SEARCH FILES<input type="search" value={fileSearch} onChange={(event) => void searchWorkspace(event.target.value)} placeholder="Find by name" disabled={!workspaceId} /></label>
+            <div className="file-actions"><button type="button" disabled={!workspaceId} onClick={() => void createWorkspaceItem('file')}>New file</button><button type="button" disabled={!workspaceId} onClick={() => void createWorkspaceItem('folder')}>New folder</button><button type="button" disabled={!workspaceId} onClick={() => void revokeWorkspace()}>Remove access</button></div>
+          </div>
+          <p className="file-message" role="status" aria-live="polite">{fileMessage ?? ' '}</p>
+          {!workspaceId ? <div className="file-empty"><span className="empty-orb">⌂</span><h2>Choose what CORTEX can access.</h2><p>Pick a folder to grant scoped file access. CORTEX cannot browse other folders from this view.</p><button type="button" onClick={() => void chooseWorkspace()}>Choose a workspace folder</button></div> : <div className="file-content">
+            <div className="file-breadcrumb"><button onClick={() => void loadWorkspaceDirectory(workspaceId, '')}>{workspaces.find((item) => item.id === workspaceId)?.name ?? 'Workspace'}</button>{workspacePath.split('/').filter(Boolean).map((part, index, parts) => <React.Fragment key={`${part}-${index}`}><span>/</span><button onClick={() => void loadWorkspaceDirectory(workspaceId, parts.slice(0, index + 1).join('/'))}>{part}</button></React.Fragment>)}</div>
+            <div className="file-panels">
+              <div className="file-list-panel">{fileSearch.trim() ? fileSearchResults.length ? fileSearchResults.map((result) => <button className="file-row" key={result.path} onClick={() => void openRelativeWorkspacePath(result.path, result.kind)}><span>{result.kind === 'directory' ? '▱' : '▤'}</span><b>{result.path}</b><small>{result.kind}</small></button>) : <p className="file-empty-hint">No matching files.</p> : workspaceEntries.map((entry) => <div className="file-row-wrap" key={entry.name}><button className="file-row" disabled={entry.kind === 'symlink' || entry.kind === 'other'} onClick={() => void openWorkspaceItem(entry)}><span>{entry.kind === 'directory' ? '▱' : entry.kind === 'symlink' ? '↗' : '▤'}</span><b>{entry.name}</b><small>{entry.kind === 'file' ? `${Math.max(1, Math.ceil(entry.size / 1024))} KB` : entry.kind}</small></button>{entry.kind !== 'symlink' && entry.kind !== 'other' && <div className="file-row-actions"><button aria-label={`Rename ${entry.name}`} onClick={() => void renameWorkspaceItem(entry)}>Rename</button><button aria-label={`Delete ${entry.name}`} onClick={() => void deleteWorkspaceItem(entry)}>Delete</button></div>}</div>)}</div>
+              <div className="file-editor">{openFilePath ? <><div className="editor-heading"><span>{openFilePath}</span><button type="button" disabled={fileBusy} onClick={() => void saveWorkspaceFile()}>{fileBusy ? 'Saving…' : 'Save file'}</button></div><textarea aria-label={`Edit ${openFilePath}`} value={openFileContent} onChange={(event) => setOpenFileContent(event.target.value)} spellCheck={false} /> </> : <div className="file-empty-hint">Select a text file to open it here. Binary and oversized files are blocked by the editor.</div>}</div>
+            </div>
+          </div>}
         </section> : <>
         <section className="welcome">
           <div className="welcome-copy"><p className="eyebrow">YOUR WORKSPACE · READY WHEN YOU ARE</p><h1>Make room for<br /><em>what’s next.</em></h1><p className="lead">CORTEX is taking shape as a private companion for your projects and ideas.</p><div className="status-pill"><i className={backend} /> {backend === 'online' ? 'Backend connected' : 'Backend foundation · ' + backend}</div></div>

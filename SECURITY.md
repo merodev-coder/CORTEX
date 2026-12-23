@@ -6,7 +6,7 @@ Local inference and local data are the default direction. External AI providers 
 
 ## Workspace access
 
-Users grant access to specific workspace roots. Resolve and validate paths against granted roots for each operation; account for traversal, symlinks, and time-of-check/time-of-use changes. Destructive operations require confirmation and audit records.
+Users grant access to specific workspace roots through the native desktop folder picker. Electron main persists those grants and validates relative paths for every file operation, rejecting traversal and symlinks. Deletion requires a native confirmation and is recorded in a local JSON Lines audit file. The renderer receives file contents only through the narrow preload API and only for a granted root.
 
 ## Commands and tools
 

@@ -1,0 +1,207 @@
+import { randomUUID } from 'node:crypto';
+import { appendFile, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+
+export interface WorkspaceGrant { id: string; name: string; root: string }
+export interface WorkspaceEntry { name: string; kind: 'file' | 'directory' | 'symlink' | 'other'; size: number }
+
+const maxFileBytes = 2 * 1024 * 1024;
+const maxSearchEntries = 5000;
+const maxSearchResults = 100;
+
+export class WorkspaceFileService {
+  private grants = new Map<string, WorkspaceGrant>();
+
+  constructor(private readonly grantsFile: string) {}
+
+  async initialize(): Promise<void> {
+    let stored: string;
+    try {
+      stored = await readFile(this.grantsFile, 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      await mkdir(dirname(this.grantsFile), { recursive: true });
+      await this.persist();
+      return;
+    }
+    let saved: unknown;
+    try { saved = JSON.parse(stored) as unknown; }
+    catch { await this.persist(); return; }
+    if (!Array.isArray(saved)) { await this.persist(); return; }
+    for (const item of saved) {
+      if (!item || typeof item !== 'object') continue;
+      const candidate = item as Partial<WorkspaceGrant>;
+      if (typeof candidate.id !== 'string' || !/^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(candidate.id) || typeof candidate.root !== 'string') continue;
+      try {
+        const root = await realpath(candidate.root);
+        if ((await stat(root)).isDirectory()) this.grants.set(candidate.id, { id: candidate.id, root, name: basename(root) || root });
+      } catch { /* A moved or removed grant is ignored. */ }
+    }
+    await this.persist();
+  }
+
+  listWorkspaces(): WorkspaceGrant[] { return [...this.grants.values()]; }
+
+  async grantDirectory(directory: string): Promise<WorkspaceGrant> {
+    const root = await realpath(directory);
+    if (!(await stat(root)).isDirectory()) throw new Error('Selected workspace is not a directory');
+    const existing = [...this.grants.values()].find((grant) => grant.root === root);
+    if (existing) return existing;
+    const grant = { id: randomUUID(), root, name: root.split(/[\\/]/).at(-1) ?? root };
+    this.grants.set(grant.id, grant);
+    await this.persist();
+    return grant;
+  }
+
+  async revoke(id: string): Promise<void> {
+    if (!this.grants.delete(id)) throw new Error('Workspace grant was not found');
+    await this.persist();
+  }
+
+  async list(id: string, requestedPath = ''): Promise<WorkspaceEntry[]> {
+    const directory = await this.resolvePath(id, requestedPath);
+    const details = await stat(directory);
+    if (!details.isDirectory()) throw new Error('Selected path is not a directory');
+    const entries = await readdir(directory, { withFileTypes: true });
+    const output: WorkspaceEntry[] = [];
+    for (const entry of entries) {
+      const target = resolve(directory, entry.name);
+      try {
+        const info = await lstat(target);
+        const kind = info.isSymbolicLink() ? 'symlink' : info.isDirectory() ? 'directory' : info.isFile() ? 'file' : 'other';
+        output.push({ name: entry.name, kind, size: info.size });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+    }
+    return output.sort((a, b) => Number(b.kind === 'directory') - Number(a.kind === 'directory') || a.name.localeCompare(b.name));
+  }
+
+  async read(id: string, requestedPath: string): Promise<{ content: string; size: number }> {
+    const path = await this.resolvePath(id, requestedPath);
+    const info = await stat(path);
+    if (!info.isFile()) throw new Error('Selected path is not a regular file');
+    if (info.size > maxFileBytes) throw new Error('File is larger than the 2 MiB editor limit');
+    const bytes = await readFile(path);
+    if (bytes.includes(0)) throw new Error('Binary files cannot be opened in the text editor');
+    try { return { content: new TextDecoder('utf-8', { fatal: true }).decode(bytes), size: bytes.byteLength }; }
+    catch { throw new Error('Only valid UTF-8 text files can be opened in the editor'); }
+  }
+
+  async write(id: string, requestedPath: string, content: string): Promise<{ size: number }> {
+    const bytes = Buffer.from(content, 'utf8');
+    if (bytes.byteLength > maxFileBytes) throw new Error('File is larger than the 2 MiB editor limit');
+    const path = await this.resolvePath(id, requestedPath, true);
+    try {
+      const existing = await stat(path);
+      if (!existing.isFile()) throw new Error('Selected path is not a regular file');
+      await writeFile(await realpath(path), bytes, { flag: 'w' });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      await writeFile(path, bytes, { flag: 'wx' });
+    }
+    return { size: bytes.byteLength };
+  }
+
+  async createFolder(id: string, requestedPath: string): Promise<void> {
+    const path = await this.resolvePath(id, requestedPath, true);
+    await mkdir(path);
+  }
+
+  async move(id: string, source: string, destination: string): Promise<void> {
+    const from = await this.resolvePath(id, source);
+    if (from === this.getGrant(id).root) throw new Error('The workspace root cannot be moved');
+    const to = await this.resolvePath(id, destination, true);
+    try { await stat(to); throw new Error('Destination already exists'); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+    await rename(from, to);
+  }
+
+  async delete(id: string, requestedPath: string): Promise<void> {
+    const path = await this.resolvePath(id, requestedPath);
+    const grant = this.getGrant(id);
+    if (path === grant.root) throw new Error('The workspace root cannot be deleted');
+    await rm(path, { recursive: true, force: false });
+    await appendFile(`${this.grantsFile}.audit.jsonl`, `${JSON.stringify({ at: new Date().toISOString(), workspaceId: id, operation: 'delete', path: relative(grant.root, path).split(sep).join('/') })}\n`, { mode: 0o600 });
+  }
+
+  async search(id: string, query: string): Promise<Array<{ path: string; kind: 'file' | 'directory' }>> {
+    const needle = query.trim().toLocaleLowerCase();
+    if (!needle) return [];
+    if (needle.length > 200) throw new Error('Search query is too long');
+    const root = this.getGrant(id).root;
+    const pending = [root];
+    const results: Array<{ path: string; kind: 'file' | 'directory' }> = [];
+    let scanned = 0;
+    while (pending.length && scanned < maxSearchEntries && results.length < maxSearchResults) {
+      const directory = pending.pop();
+      if (!directory) break;
+      let entries;
+      try { entries = await readdir(directory, { withFileTypes: true }); } catch { continue; }
+      for (const entry of entries) {
+        if (++scanned > maxSearchEntries) break;
+        if (entry.isSymbolicLink()) continue;
+        const path = resolve(directory, entry.name);
+        const relativePath = relative(root, path);
+        const kind = entry.isDirectory() ? 'directory' : entry.isFile() ? 'file' : null;
+        if (kind && entry.name.toLocaleLowerCase().includes(needle)) {
+          results.push({ path: relativePath.split(sep).join('/'), kind });
+          if (results.length >= maxSearchResults) break;
+        }
+        if (entry.isDirectory()) pending.push(path);
+      }
+    }
+    return results;
+  }
+
+  private getGrant(id: string): WorkspaceGrant {
+    const grant = this.grants.get(id);
+    if (!grant) throw new Error('Workspace is not granted');
+    return grant;
+  }
+
+  private async resolvePath(id: string, requestedPath: string, allowMissing = false): Promise<string> {
+    const root = this.getGrant(id).root;
+    if (isAbsolute(requestedPath)) throw new Error('Absolute paths are not accepted');
+    const candidate = resolve(root, requestedPath);
+    if (!this.isContained(root, candidate)) throw new Error('Path is outside the granted workspace');
+    await this.rejectSymlinkComponents(root, requestedPath, allowMissing);
+    try {
+      const canonical = await realpath(candidate);
+      if (!this.isContained(root, canonical)) throw new Error('Path resolves outside the granted workspace');
+      return canonical;
+    } catch (error) {
+      if (!allowMissing || (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      const parent = await realpath(dirname(candidate));
+      if (!this.isContained(root, parent)) throw new Error('Path resolves outside the granted workspace');
+      return resolve(parent, basename(candidate));
+    }
+  }
+
+  private async rejectSymlinkComponents(root: string, requestedPath: string, allowMissing: boolean): Promise<void> {
+    let current = root;
+    const parts = requestedPath.split(/[\\/]+/).filter((part) => part && part !== '.');
+    for (const part of parts) {
+      current = resolve(current, part);
+      try {
+        if ((await lstat(current)).isSymbolicLink()) throw new Error('Symbolic links are not allowed for workspace operations');
+      } catch (error) {
+        if (allowMissing && (error as NodeJS.ErrnoException).code === 'ENOENT') return;
+        throw error;
+      }
+    }
+  }
+
+  private isContained(root: string, path: string): boolean {
+    const within = relative(root, path);
+    return within === '' || (within !== '..' && !within.startsWith(`..${sep}`) && !isAbsolute(within));
+  }
+
+  private async persist(): Promise<void> {
+    await mkdir(dirname(this.grantsFile), { recursive: true });
+    const temporary = `${this.grantsFile}.${randomUUID()}.tmp`;
+    await writeFile(temporary, JSON.stringify(this.listWorkspaces(), null, 2), { mode: 0o600 });
+    try { await rename(temporary, this.grantsFile); }
+    catch (error) { await rm(temporary, { force: true }).catch(() => undefined); throw error; }
+  }
+}

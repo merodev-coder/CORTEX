@@ -43,6 +43,10 @@ The website, desktop shell, and backend foundation are in place. The backend inc
 
 The Ollama model status and streaming conversation flow are implemented. The live Ollama workflow could not be exercised in this environment because Ollama is not installed here; automated tests cover the local provider stream and conversation persistence with a deterministic provider fixture.
 
+### Scoped local files
+
+Open **Files** in the desktop app and choose a folder to grant CORTEX access. The file browser can list and search that folder, open and save text files up to 2 MiB, create files and folders, rename items, and delete files or folders after a native confirmation. Remove the grant at any time to revoke access. Symlinks and binary files are not opened. These permissions currently apply to the desktop file browser; the AI model cannot read or change workspace files yet.
+
 ## Documentation
 
 - [Project brief](PROJECT_BRIEF.md)

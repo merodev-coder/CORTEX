@@ -2,7 +2,7 @@
 
 ## Direction
 
-CORTEX will begin as a modular monolith. A local backend owns orchestration, persistence, provider credentials, workspace authorization, and tool execution. Feature modules depend on stable contracts; adapters implement provider, database, filesystem, audio, and platform details. A composition root wires these pieces together.
+CORTEX will begin as a modular monolith. The local backend owns orchestration, persistence, provider credentials, and agent tool policy. The Electron main process owns native folder selection and the desktop file browser's user grants, keeping filesystem authority outside the renderer. Feature modules depend on stable contracts; adapters implement provider, database, filesystem, audio, and platform details. A composition root wires these pieces together.
 
 ```text
 Website (separate deliverable)
@@ -37,11 +37,12 @@ assets/
 
 This is a target structure, not a claim that these applications or modules already exist.
 
-The website and Electron shell now exist as initial foundations. The backend exposes health, task-state, local Ollama status/model/chat endpoints, and persisted conversation routes. Chat streams pass through a narrow preload IPC boundary; the renderer does not contact Ollama directly. Conversation history and selected model are stored in SQLite. External provider adapters, speech, file operations, and full agent execution are still future work.
+The website and Electron shell now exist as initial foundations. The backend exposes health, task-state, local Ollama status/model/chat endpoints, and persisted conversation routes. Chat streams pass through a narrow preload IPC boundary; the renderer does not contact Ollama directly. Conversation history and selected model are stored in SQLite. The desktop file browser grants access to chosen directories and keeps list, read, write, rename, search, and confirmed delete operations in Electron main. Agent-controlled file tools, external provider adapters, speech, and full agent execution are still future work.
 
 ## Boundary rules
 
 - The renderer never receives provider secrets and cannot directly execute shell commands or unrestricted filesystem operations.
+- Native folder selection and scoped desktop file operations stay in Electron main; the renderer can address only saved grants and relative paths through validated IPC.
 - IPC and HTTP inputs are validated at entry points. Events have explicit schemas and versioning.
 - The backend binds only to loopback when HTTP is needed; desktop access is authenticated and narrowly scoped.
 - AI providers implement a capability-aware interface for request, streaming, and cancellation. Ollama/local inference is a first-class mode.

@@ -22,6 +22,12 @@ type WorkspaceInspection = { command: WorkspaceInspectionId; label: string; disp
 
 const newId = () => crypto.randomUUID();
 
+function isValidAgentPlan(plan: AgentPlan): boolean {
+  return plan.title.trim().length >= 2 && plan.title.trim().length <= 120
+    && plan.steps.length >= 1 && plan.steps.length <= 12
+    && plan.steps.every((step) => step.trim().length >= 1 && step.trim().length <= 1000);
+}
+
 declare global {
   interface Window {
     cortex: {
@@ -330,10 +336,12 @@ function App() {
   };
 
   const saveAgentPlan = async () => {
-    if (!agentPlan || savingPlan) return;
+    if (!agentPlan || savingPlan || !isValidAgentPlan(agentPlan.plan)) return;
     setSavingPlan(true);
     try {
-      const descriptions = agentPlan.plan.steps.map((step, index) => `Plan “${agentPlan.plan.title}” · Step ${index + 1}/${agentPlan.plan.steps.length}: ${step}`);
+      const title = agentPlan.plan.title.trim();
+      const steps = agentPlan.plan.steps.map((step) => step.trim());
+      const descriptions = steps.map((step, index) => `Plan “${title}” · Step ${index + 1}/${steps.length}: ${step}`);
       const result = await window.cortex.createTasks(descriptions, agentPlan.conversationId) as { tasks: Task[] };
       setTasks((current) => [...result.tasks, ...current]);
       setTaskError(null);
@@ -344,6 +352,40 @@ function App() {
     } finally {
       setSavingPlan(false);
     }
+  };
+
+  const updateAgentPlanTitle = (title: string) => {
+    setAgentPlan((current) => current ? { ...current, plan: { ...current.plan, title } } : current);
+  };
+
+  const updateAgentPlanStep = (index: number, step: string) => {
+    setAgentPlan((current) => current ? {
+      ...current,
+      plan: { ...current.plan, steps: current.plan.steps.map((value, position) => position === index ? step : value) },
+    } : current);
+  };
+
+  const moveAgentPlanStep = (index: number, direction: -1 | 1) => {
+    setAgentPlan((current) => {
+      if (!current) return current;
+      const destination = index + direction;
+      if (destination < 0 || destination >= current.plan.steps.length) return current;
+      const steps = [...current.plan.steps];
+      [steps[index], steps[destination]] = [steps[destination], steps[index]];
+      return { ...current, plan: { ...current.plan, steps } };
+    });
+  };
+
+  const removeAgentPlanStep = (index: number) => {
+    setAgentPlan((current) => current && current.plan.steps.length > 1
+      ? { ...current, plan: { ...current.plan, steps: current.plan.steps.filter((_, position) => position !== index) } }
+      : current);
+  };
+
+  const addAgentPlanStep = () => {
+    setAgentPlan((current) => current && current.plan.steps.length < 12
+      ? { ...current, plan: { ...current.plan, steps: [...current.plan.steps, ''] } }
+      : current);
   };
 
   const transitionTask = async (task: Task, state: Exclude<TaskState, 'pending'>) => {
@@ -625,7 +667,54 @@ function App() {
                 )}
               </section>
             )}
-            {agentPlan && <article className="agent-plan"><div className="agent-plan-heading"><span>PROPOSED PLAN</span><b>Review before acting</b></div><h2>{agentPlan.plan.title}</h2><p>{agentPlan.plan.summary}</p><small className="agent-plan-origin">Conversation: {conversations.find((conversation) => conversation.id === agentPlan.conversationId)?.title ?? 'Saved conversation'}</small><ol>{agentPlan.plan.steps.map((step, index) => <li key={`${index}-${step}`}>{step}</li>)}</ol><div className="agent-plan-actions"><GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" disabled={savingPlan} onClick={() => void saveAgentPlan()}>{savingPlan ? 'Saving…' : 'Track these steps'}</GlassButton><span>Saving adds local task records only. It does not run commands or change files.</span></div></article>}
+            {agentPlan && (
+              <article className="agent-plan">
+                <div className="agent-plan-heading">
+                  <span>PROPOSED PLAN</span>
+                  <b>Review and edit before saving</b>
+                </div>
+                <label className="agent-plan-title">
+                  PLAN TITLE
+                  <input
+                    aria-label="Plan title"
+                    maxLength={120}
+                    value={agentPlan.plan.title}
+                    onChange={(event) => updateAgentPlanTitle(event.target.value)}
+                    disabled={savingPlan}
+                  />
+                </label>
+                <p>{agentPlan.plan.summary}</p>
+                <small className="agent-plan-origin">Conversation: {conversations.find((conversation) => conversation.id === agentPlan.conversationId)?.title ?? 'Saved conversation'}</small>
+                <ol className="agent-plan-step-list">
+                  {agentPlan.plan.steps.map((step, index) => (
+                    <li key={`plan-step-${index}`}>
+                      <textarea
+                        aria-label={`Plan step ${index + 1}`}
+                        maxLength={1000}
+                        rows={2}
+                        value={step}
+                        onChange={(event) => updateAgentPlanStep(index, event.target.value)}
+                        disabled={savingPlan}
+                      />
+                      <div className="agent-plan-step-actions">
+                        <button type="button" aria-label={`Move step ${index + 1} up`} disabled={savingPlan || index === 0} onClick={() => moveAgentPlanStep(index, -1)}>↑</button>
+                        <button type="button" aria-label={`Move step ${index + 1} down`} disabled={savingPlan || index === agentPlan.plan.steps.length - 1} onClick={() => moveAgentPlanStep(index, 1)}>↓</button>
+                        <button type="button" aria-label={`Remove step ${index + 1}`} disabled={savingPlan || agentPlan.plan.steps.length === 1} onClick={() => removeAgentPlanStep(index)}>Remove</button>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+                <div className="agent-plan-actions">
+                  <button type="button" className="agent-plan-add-step" disabled={savingPlan || agentPlan.plan.steps.length === 12} onClick={addAgentPlanStep}>
+                    Add step {agentPlan.plan.steps.length}/12
+                  </button>
+                  <GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" disabled={savingPlan || !isValidAgentPlan(agentPlan.plan)} onClick={() => void saveAgentPlan()}>
+                    {savingPlan ? 'Saving…' : 'Track these steps'}
+                  </GlassButton>
+                  <span>{isValidAgentPlan(agentPlan.plan) ? 'Saving adds local task records only. It does not run commands or change files.' : 'Enter a 2–120 character title and keep 1–12 non-empty steps under 1,000 characters each.'}</span>
+                </div>
+              </article>
+            )}
             {fileProposal && <article className="agent-file-proposal"><div className="agent-plan-heading"><span>PROPOSED FILE</span><b>Review every field before approval</b></div><small className="agent-plan-origin">Conversation: {conversations.find((conversation) => conversation.id === fileProposal.conversationId)?.title ?? 'Saved conversation'}</small><p className="agent-file-safety">Creating this file requires native approval. Existing files are protected, and the contents will not be executed.</p><label>RELATIVE FILE PATH<input value={fileProposal.proposal.path} onChange={(event) => setFileProposal((current) => current ? { ...current, proposal: { ...current.proposal, path: event.target.value } } : current)} disabled={creatingFile || Boolean(createdFilePath)} /></label><p className="agent-file-rationale">{fileProposal.proposal.rationale}</p><label>PROPOSED CONTENT<textarea value={fileProposal.proposal.content} onChange={(event) => setFileProposal((current) => current ? { ...current, proposal: { ...current.proposal, content: event.target.value } } : current)} spellCheck={false} disabled={creatingFile || Boolean(createdFilePath)} /></label><div className="agent-file-target">{workspaces.length ? <label className="workspace-picker">TARGET WORKSPACE<select value={proposalWorkspaceId ?? workspaces[0]?.id ?? ''} onChange={(event) => setProposalWorkspaceId(event.target.value)}>{workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}</select></label> : <span>No workspace is granted. Open Files to choose one.</span>}<div className="agent-plan-actions"><GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" disabled={creatingFile || Boolean(createdFilePath) || !workspaces.length} onClick={() => void createProposedFile()}>{creatingFile ? 'Waiting for approval…' : createdFilePath ? 'File created' : 'Create file'}</GlassButton>{!workspaces.length && <GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" onClick={() => setView('files')}>Open Files</GlassButton>}<button type="button" className="agent-dismiss" onClick={() => { setFileProposal(null); setProposalWorkspaceId(null); setCreatedFilePath(null); setCreatedFileWorkspaceId(null); }}>Dismiss</button></div></div>{createdFilePath && <div className="agent-file-created" role="status"><p>Created {createdFilePath} after native approval. Existing files are never overwritten.</p><GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" onClick={() => void openCreatedAgentFile()}>Open in Files</GlassButton></div>}</article>}
             {messages.length === 0 && <div className="empty-chat"><span className="empty-orb">C</span><h2>What would you like to think through?</h2><p>Your messages stay in local conversation storage. Responses use the selected Ollama model on this machine.</p></div>}
             {messages.map((message) => <article className={`message ${message.role}`} key={message.id}><span className="message-role">{message.role === 'assistant' ? 'CORTEX' : 'YOU'}</span><p>{message.content}</p>{message.attachments?.map((attachment, index) => <div className="message-attachment" key={`${attachment.name}-${index}`}><span>LOCAL FILE</span><b>{attachment.name}</b></div>)}</article>)}

@@ -110,6 +110,19 @@ footer { min-height: 55px; display: flex; align-items: center; justify-content: 
 .agent-plan-heading b { color: #d5c4e0; font-size: 10px; font-weight: 600; letter-spacing: 0; }
 .agent-plan h2 { margin: 12px 0 5px; color: #fcffff; font-size: 17px; }
 .agent-plan > p { margin: 0; color: #c4b5d0; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.agent-plan-title { display: grid; gap: 6px; margin-top: 12px; color: #c5a0ee; font-size: 11px; font-weight: 750; letter-spacing: .1em; }
+.agent-plan-title input, .agent-plan-step-list textarea { width: 100%; min-width: 0; border: 1px solid rgba(177,130,237,.32); border-radius: 9px; color: #fcffff; background: rgba(16,9,29,.65); font: inherit; font-size: 12px; letter-spacing: 0; }
+.agent-plan-title input { min-height: 38px; padding: 0 10px; }
+.agent-plan-step-list { display: grid; gap: 10px; margin: 13px 0; padding-left: 23px; color: #e4d9ec; }
+.agent-plan-step-list li { padding-left: 2px; }
+.agent-plan-step-list li::marker { color: #edb158; font-weight: 750; }
+.agent-plan-step-list textarea { min-height: 58px; padding: 9px 10px; resize: vertical; line-height: 1.5; overflow-wrap: anywhere; }
+.agent-plan-title input:focus-visible, .agent-plan-step-list textarea:focus-visible { outline: 3px solid #edb158; outline-offset: 2px; }
+.agent-plan-step-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.agent-plan-step-actions button, .agent-plan-add-step { min-height: 32px; padding: 0 9px; border: 1px solid rgba(177,130,237,.26); border-radius: 8px; color: #ded2ec; background: rgba(255,255,255,.035); font: inherit; font-size: 11px; cursor: pointer; }
+.agent-plan-step-actions button:focus-visible, .agent-plan-add-step:focus-visible { outline: 3px solid #edb158; outline-offset: 2px; }
+.agent-plan-step-actions button:disabled, .agent-plan-add-step:disabled { color: #91849c; cursor: not-allowed; opacity: .68; }
+.agent-plan-add-step { color: #edc278; }
 .agent-plan-origin { display: block; margin-top: 7px; color: #a99bb5; font-size: 11px; }
 .agent-plan ol { display: grid; gap: 7px; margin: 13px 0; padding-left: 22px; color: #e4d9ec; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
 .agent-plan li::marker { color: #edb158; font-weight: 750; }

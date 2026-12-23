@@ -10,6 +10,8 @@ type OllamaStatus = {
 type Conversation = { id: string; title: string; model: string; updatedAt: number };
 type FileAttachment = { name: string; content: string };
 type Message = { id: string; role: 'system' | 'user' | 'assistant'; content: string; attachments?: FileAttachment[]; createdAt: number };
+type TaskState = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+type Task = { id: string; description: string; state: TaskState; result: string | null; errorCode: string | null; startedAt: string | null; finishedAt: string | null; createdAt: string; updatedAt: string };
 type ConversationEvent = { requestId: string; event: string; data: unknown };
 type Workspace = { id: string; name: string };
 type WorkspaceEntry = { name: string; kind: 'file' | 'directory' | 'symlink' | 'other'; size: number };
@@ -23,6 +25,9 @@ declare global {
       openProject: () => Promise<void>;
       ollamaStatus: () => Promise<unknown>;
       listConversations: () => Promise<unknown>;
+      listTasks: () => Promise<unknown>;
+      createTask: (description: string) => Promise<unknown>;
+      transitionTask: (id: string, state: Exclude<TaskState, 'pending'>, outcome?: { result?: string; errorCode?: string }) => Promise<unknown>;
       getConversation: (id: string) => Promise<unknown>;
       createConversation: (model: string) => Promise<unknown>;
       deleteConversation: (id: string) => Promise<void>;
@@ -47,8 +52,10 @@ declare global {
 function App() {
   const [backend, setBackend] = useState<'checking' | 'online' | 'offline'>('checking');
   const [ollama, setOllama] = useState<OllamaStatus | null>(null);
-  const [view, setView] = useState<'overview' | 'chat' | 'files'>('overview');
+  const [view, setView] = useState<'overview' | 'chat' | 'tasks' | 'files'>('overview');
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [taskError, setTaskError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [selectedModel, setSelectedModel] = useState('llama3.2:3b');
@@ -77,8 +84,12 @@ function App() {
     setBackend(health.status);
     if (health.status === 'online') {
       setOllama(status as OllamaStatus | null);
-      const result = await window.cortex.listConversations().catch(() => ({ conversations: [] })) as { conversations?: Conversation[] };
-      setConversations(result.conversations ?? []);
+      const [conversationResult, taskResult] = await Promise.all([
+        window.cortex.listConversations().catch(() => ({ conversations: [] })) as Promise<{ conversations?: Conversation[] }>,
+        window.cortex.listTasks().catch(() => ({ tasks: [] })) as Promise<{ tasks?: Task[] }>,
+      ]);
+      setConversations(conversationResult.conversations ?? []);
+      setTasks(taskResult.tasks ?? []);
     }
   };
 
@@ -155,6 +166,25 @@ function App() {
       setConversations((current) => current.filter((item) => item.id !== id));
       if (selectedId === id) { setSelectedId(null); setMessages([]); }
     } catch { setError('Could not delete this conversation.'); }
+  };
+
+  const createTask = async () => {
+    const description = window.prompt('What should this task track?');
+    if (!description?.trim()) return;
+    try {
+      const result = await window.cortex.createTask(description.trim()) as { task: Task };
+      setTasks((current) => [result.task, ...current]);
+      setTaskError(null);
+      setView('tasks');
+    } catch { setTaskError('Could not create the task. Check that the local backend is running.'); }
+  };
+
+  const transitionTask = async (task: Task, state: Exclude<TaskState, 'pending'>) => {
+    try {
+      const result = await window.cortex.transitionTask(task.id, state) as { task: Task };
+      setTasks((current) => current.map((item) => item.id === task.id ? result.task : item));
+      setTaskError(null);
+    } catch { setTaskError('That task state could not be saved. Refresh and try again.'); }
   };
 
   const sendContent = async (contentInput: string, retry = false, attachment: FileAttachment | null = null) => {
@@ -354,7 +384,7 @@ function App() {
         <nav aria-label="Application sections">
           <button className={view === 'overview' ? 'active' : ''} onClick={() => setView('overview')}><span>◌</span> Overview</button>
           <button className={view === 'chat' ? 'active' : ''} onClick={() => setView('chat')}><span>◌</span> Chat</button>
-          <button onClick={() => setView('overview')}><span>▱</span> Projects</button>
+          <button className={view === 'tasks' ? 'active' : ''} onClick={() => setView('tasks')}><span>▱</span> Tasks</button>
           <button className={view === 'files' ? 'active' : ''} onClick={() => setView('files')}><span>▤</span> Files</button>
           <a href="#agent"><span>⠿</span> Agent</a>
           <a href="#settings"><span>⚙</span> Settings</a>
@@ -366,7 +396,7 @@ function App() {
         <div className="backend-card"><i className={ollama?.running ? 'online' : backend === 'checking' ? 'checking' : 'offline'} /><div><b>{ollama?.running ? 'Ollama connected' : 'Local AI'}</b><small>{ollama?.running ? `${ollama.models.length} models available` : ollama?.installed ? 'Start Ollama to chat' : 'Install Ollama to continue'}</small></div></div>
       </aside>
       <main className="dashboard" id="home">
-        <header className="windowbar"><span>{view === 'chat' ? 'Local conversation' : view === 'files' ? 'Permitted files' : 'Personal workspace'}</span><div className="window-actions"><span className="privacy"><i className={ollama?.running ? 'online' : ''} /> {ollama?.running ? 'Ollama · local only' : 'Local-first runtime'}</span><GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" onClick={() => void window.cortex.openProject()}>Project ↗</GlassButton></div></header>
+        <header className="windowbar"><span>{view === 'chat' ? 'Local conversation' : view === 'tasks' ? 'Task board' : view === 'files' ? 'Permitted files' : 'Personal workspace'}</span><div className="window-actions"><span className="privacy"><i className={ollama?.running ? 'online' : ''} /> {ollama?.running ? 'Ollama · local only' : 'Local-first runtime'}</span><GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" onClick={() => void window.cortex.openProject()}>Project ↗</GlassButton></div></header>
         {view === 'chat' ? <section className="chat-view">
           <header className="chat-header"><div><p className="eyebrow">PRIVATE BY DEFAULT · RUNNING ON THIS DEVICE</p><h1>{selectedId ? conversations.find((item) => item.id === selectedId)?.title ?? 'Conversation' : 'Start a conversation'}</h1></div><label className="model-picker">LOCAL MODEL<select value={selectedModel} onChange={async (event) => { const model = event.target.value; if (selectedId) { try { await window.cortex.selectConversationModel(selectedId, model); } catch { setError('Could not select this model.'); return; } } setSelectedModel(model); }} disabled={!ollama?.models.length || generating}><option value="llama3.2:3b" disabled={!ollama?.models.includes('llama3.2:3b')}>Choose installed model</option>{ollama?.models.filter((model) => /llama/i.test(model)).map((model) => <option key={model} value={model}>{model}</option>)}{ollama?.models.filter((model) => !/llama/i.test(model)).map((model) => <option key={model} value={model}>{model} · local</option>)}</select></label></header>
           {backend !== 'checking' && (!ollama?.running || !ollama.models.length) && <div className="setup-note"><b>{backend === 'offline' ? 'Start the CORTEX local backend first.' : !ollama?.running ? ollama?.installed ? 'Ollama is installed but not running.' : 'Ollama was not detected on PATH.' : 'Ollama is running, but no models are installed.'}</b><span>{backend === 'offline' ? 'Run npm run dev from the repository to start the backend and desktop app.' : <>Install or start Ollama, then pull a local model. Recommended for this device: <code>{ollama?.recommendedModel ?? 'llama3.2:3b'}</code> · run <code>ollama pull {ollama?.recommendedModel ?? 'llama3.2:3b'}</code> in your terminal. CORTEX will not download models automatically.</>}</span></div>}
@@ -374,6 +404,22 @@ function App() {
           <div className="message-scroll" aria-live="polite">{messages.length === 0 && <div className="empty-chat"><span className="empty-orb">C</span><h2>What would you like to think through?</h2><p>Your messages stay in local conversation storage. Responses use the selected Ollama model on this machine.</p></div>}{messages.map((message) => <article className={`message ${message.role}`} key={message.id}><span className="message-role">{message.role === 'assistant' ? 'CORTEX' : 'YOU'}</span><p>{message.content}</p>{message.attachments?.map((attachment, index) => <div className="message-attachment" key={`${attachment.name}-${index}`}><span>LOCAL FILE</span><b>{attachment.name}</b></div>)}</article>)}{generating && <div className="thinking"><i /><i /><i /> Thinking locally…</div>}</div>
           <div className="composer-area">{pendingAttachment && <div className="pending-attachment"><span>FILE CONTEXT</span><b>{pendingAttachment.name}</b><button type="button" onClick={() => setPendingAttachment(null)}>Remove</button></div>}<form className="composer" onSubmit={(event) => void sendMessage(event)}><textarea aria-label="Message CORTEX" placeholder={ollama?.running ? 'Ask anything…' : 'Start Ollama and install a model to chat'} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} disabled={!ollama?.running || generating} rows={2} />{generating ? <button type="button" className="stop-button" onClick={stopGeneration}>Stop response</button> : <button type="submit" className="send-button" disabled={!draft.trim() || !ollama?.running}>Send <span>↗</span></button>}</form></div>
           <p className="chat-footnote">Local inference through Ollama · Attached file text is saved with this conversation</p>
+        </section> : view === 'tasks' ? <section className="tasks-view">
+          <header className="tasks-header"><div><p className="eyebrow">PERSISTENT LOCAL WORK</p><h1>Task board.</h1></div><GlassButton size="md" material="tinted" className="bg-[#723CD6] text-white" onClick={() => void createTask()}>Create task</GlassButton></header>
+          <p className="task-intro">Track work states and notes locally. Tasks on this board do not run commands or change files.</p>
+          {taskError && <p className="task-error" role="alert">{taskError}</p>}
+          {tasks.length ? <div className="task-list">{tasks.map((task) => <article className="task-card" key={task.id}>
+            <div className="task-card-meta"><span className={`task-state ${task.state}`}>{task.state}</span><time dateTime={task.updatedAt}>Updated {new Date(task.updatedAt).toLocaleString()}</time></div>
+            <h2>{task.description}</h2>
+            {task.result && <p className="task-result">{task.result}</p>}
+            {task.errorCode && <p className="task-failure">Failure code: <code>{task.errorCode}</code></p>}
+            {task.state === 'failed' && task.errorCode === 'interrupted_by_restart' && <p className="task-result">The backend restarted while this task was running. Review its prior effects before creating a follow-up task.</p>}
+            {(task.state === 'pending' || task.state === 'running') && <div className="task-actions">
+              {task.state === 'pending' && <button type="button" onClick={() => void transitionTask(task, 'running')}>Mark running</button>}
+              {task.state === 'running' && <><button type="button" onClick={() => void transitionTask(task, 'completed')}>Mark complete</button><button type="button" onClick={() => void transitionTask(task, 'failed')}>Mark failed</button></>}
+              <button type="button" className="task-cancel" onClick={() => void transitionTask(task, 'cancelled')}>Cancel</button>
+            </div>}
+          </article>)}</div> : <div className="task-empty"><span className="empty-orb">✓</span><h2>No tracked tasks yet.</h2><p>Create a task to record work and its state. This board keeps task tracking separate from actions that could affect your files.</p></div>}
         </section> : view === 'files' ? <section className="files-view">
           <header className="files-header"><div><p className="eyebrow">USER-GRANTED ACCESS · LOCAL FILES</p><h1>Workspace files.</h1></div><GlassButton size="md" material="tinted" className="bg-[#723CD6] text-white" onClick={() => void chooseWorkspace()}>Choose folder</GlassButton></header>
           <div className="files-toolbar">

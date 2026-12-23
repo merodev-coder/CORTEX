@@ -13,6 +13,13 @@ let cachedApiToken: string | undefined;
 const conversationId = z.string().uuid();
 const createConversationInput = z.object({ model: z.string().trim().min(1).max(200) }).strict();
 const modelInput = z.object({ id: conversationId, model: z.string().trim().min(1).max(200) }).strict();
+const taskCreateInput = z.object({ description: z.string().trim().min(1).max(4000) }).strict();
+const taskTransitionInput = z.object({
+  id: conversationId,
+  state: z.enum(['running', 'completed', 'failed', 'cancelled']),
+  result: z.string().max(16_000).optional(),
+  errorCode: z.string().trim().min(1).max(100).regex(/^[a-zA-Z0-9_.-]+$/).optional(),
+}).strict();
 const sendInput = z.object({
   id: conversationId,
   content: z.string().trim().min(1).max(16_000),
@@ -74,6 +81,18 @@ function registerBackendHandlers(workspaces: WorkspaceFileService): void {
   });
   ipcMain.handle('provider:ollama-status', () => backendJson('/providers/ollama/status'));
   ipcMain.handle('conversation:list', () => backendJson('/conversations'));
+  ipcMain.handle('task:list', () => backendJson('/tasks'));
+  ipcMain.handle('task:create', (_event, input: unknown) => {
+    const parsed = taskCreateInput.safeParse(input);
+    if (!parsed.success) throw new Error('Invalid task description');
+    return backendJson('/tasks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(parsed.data) });
+  });
+  ipcMain.handle('task:transition', (_event, input: unknown) => {
+    const parsed = taskTransitionInput.safeParse(input);
+    if (!parsed.success) throw new Error('Invalid task state change');
+    const { id, ...body } = parsed.data;
+    return backendJson(`/tasks/${id}/state`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  });
   ipcMain.handle('conversation:get', (_event, id: unknown) => {
     const parsed = conversationId.safeParse(id);
     if (!parsed.success) throw new Error('Invalid conversation id');

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { ConversationNotFoundError, ConversationService, MessageNotRetryableError, ModelUnavailableError, type FileAttachment } from './conversation-service.js';
-import { ProviderUnavailableError, type AIProvider } from '../providers/provider.js';
+import { ProviderResponseError, ProviderUnavailableError, type AIProvider } from '../providers/provider.js';
 
 const createBody = z.object({ model: z.string().trim().min(1).max(200).optional() }).strict();
 const modelBody = z.object({ model: z.string().trim().min(1).max(200) }).strict();
@@ -106,7 +106,11 @@ export async function registerConversationRoutes(app: FastifyInstance, conversat
         if (!reply.raw.destroyed) sendEvent(reply.raw, 'done', { cancelled: true });
       } else {
         sendEvent(reply.raw, 'error', {
-          error: error instanceof ProviderUnavailableError ? 'provider_unavailable' : 'generation_failed',
+          error: error instanceof ProviderUnavailableError
+            ? 'provider_unavailable'
+            : error instanceof ProviderResponseError && error.status === 404
+              ? 'model_unavailable'
+              : 'generation_failed',
           message: error instanceof Error ? error.message : 'Generation failed',
         });
       }

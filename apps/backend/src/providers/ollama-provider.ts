@@ -86,7 +86,7 @@ export class OllamaProvider implements AIProvider {
     }
     if (!response.ok) {
       if (response.status >= 500) throw new ProviderUnavailableError(`Ollama returned HTTP ${response.status}`);
-      throw new ProviderResponseError(`Ollama rejected the request with HTTP ${response.status}`);
+      throw new ProviderResponseError(`Ollama rejected the request with HTTP ${response.status}`, response.status);
     }
     if (!response.body) throw new ProviderResponseError('Ollama returned no response stream');
 
@@ -130,7 +130,7 @@ export class OllamaProvider implements AIProvider {
       const response = await this.fetchImpl(new URL(path, this.baseUrl), { ...init, signal: combined });
       if (!response.ok) {
         if (response.status >= 500) throw new ProviderUnavailableError(`Ollama returned HTTP ${response.status}`);
-        throw new ProviderResponseError(`Ollama rejected the request with HTTP ${response.status}`);
+        throw new ProviderResponseError(`Ollama rejected the request with HTTP ${response.status}`, response.status);
       }
       return await response.json();
     } catch (error) {

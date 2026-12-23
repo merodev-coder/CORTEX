@@ -53,7 +53,10 @@ export async function registerProviderRoutes(app: FastifyInstance, ollama: AIPro
       return { provider: 'ollama', model: parsed.data.model, content };
     } catch (error) {
       if (error instanceof ProviderUnavailableError) return reply.code(503).send({ error: 'provider_unavailable' });
-      if (error instanceof ProviderResponseError) return reply.code(502).send({ error: 'provider_error' });
+      if (error instanceof ProviderResponseError) {
+        if (error.status === 404) return reply.code(409).send({ error: 'model_unavailable' });
+        return reply.code(502).send({ error: 'provider_error' });
+      }
       throw error;
     }
   });

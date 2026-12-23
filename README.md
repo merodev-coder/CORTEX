@@ -53,7 +53,9 @@ With CORTEX open or minimized, double-tap **Left Alt** to focus chat. Settings l
 
 Choose **Dictate** to capture one phrase using an installed Windows speech recognizer. Keep the window focused. Review the transcript and press **Send** when ready. Recognition requires a compatible Windows language pack and microphone access. Recording stops on cancellation, loss of focus or after 30 seconds.
 
-To build the portable app on Windows x64, install Node 22.18+ and .NET Framework 4.8, run `npm ci` and `npm run package:windows`. Extract the full ZIP and run `CORTEX.exe`. The package starts the backend on loopback port 4317. Ollama and Git are separate installations.
+Run `CORTEX-Setup-<version>-x64.exe` on Windows 10 or 11 x64. Setup installs for your account under `%LOCALAPPDATA%\Programs\CORTEX`, creates a Start menu entry and offers a desktop shortcut. Close CORTEX before upgrading. Use Windows Settings → Apps to uninstall. Your local conversations, tasks and settings remain on disk. The development installer is unsigned.
+
+To build from source on Windows x64, install Node 22.18+ and .NET Framework 4.8, then run `npm ci` and `npm run package:windows`. Each build writes the installer, its SHA-256 checksum and a portable ZIP to a new folder under `release/windows-*`. For portable use, extract the entire ZIP and run `CORTEX.exe`. Both packages start the backend on loopback port 4317. Ollama, models and Git are separate installations.
 
 ### Scoped local files
 

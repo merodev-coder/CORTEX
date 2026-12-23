@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Data, NtExecutable, NtExecutableResource, Resource } from 'resedit';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
@@ -47,3 +48,11 @@ for(const path of modules.trim().split(/\r?\n/)){
 const archive = join(build,'CORTEX-win-x64.zip');
 execFileSync('tar.exe',['-a','-cf',archive,'-C',build,'CORTEX'],{stdio:'inherit'});
 console.log(archive);
+
+const installer = join(build, `CORTEX-Setup-${version}-x64.exe`);
+execFileSync(require.resolve('innosetup/bin/ISCC.exe'), [
+  '/Q', `/DAppVersion=${version}`, `/DPayload=${folder}`, `/O${build}`, 'windows.iss'
+], { stdio: 'inherit' });
+const digest = createHash('sha256').update(readFileSync(installer)).digest('hex');
+writeFileSync(installer + '.sha256', `${digest}  ${basename(installer)}\n`);
+console.log(installer);

@@ -30,6 +30,10 @@ try {
         if ($installed.Hash -ne $source.Hash) { throw "Incorrect installed file $file" }
     }
     Write-Output "Verified CORTEX $($registration.DisplayVersion) installation and installed file hashes."
+    if ($env:GITHUB_ACTIONS -eq 'true') {
+        node "$PSScriptRoot/verify-runtime.mjs" "$target/CORTEX.exe"
+        if ($LASTEXITCODE -ne 0) { throw 'Installed runtime check failed' }
+    }
 } finally {
     Invoke-SetupCheck (Join-Path $target 'unins000.exe') ''
 }

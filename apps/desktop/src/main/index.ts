@@ -21,6 +21,7 @@ const taskCreateInput = z.object({ description: z.string().trim().min(1).max(400
 const taskBatchInput = z.object({ descriptions: z.array(z.string().trim().min(1).max(4000)).min(1).max(12), conversationId: conversationId.nullable().optional() }).strict();
 const agentPlanInput = z.object({ id: conversationId, goal: z.string().trim().min(3).max(4000) }).strict();
 const agentOperationInput = agentPlanInput.extend({ requestId: conversationId }).strict();
+const draftInput = z.object({ id: conversationId, previousId: conversationId.nullable(), requestId: conversationId }).strict();
 const agentCancelInput = z.object({ requestId: conversationId }).strict();
 const agentFilePath = z.string().trim().min(1).max(2000).refine((path) => {
   if (path.startsWith('/') || path.startsWith('\\') || /^[A-Za-z]:/.test(path)) return false;
@@ -117,8 +118,8 @@ function registerBackendHandlers(workspaces: WorkspaceFileService, inspections: 
     if (!parsed.success) throw new Error('Invalid task plan');
     return backendJson('/tasks/batch', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(parsed.data) });
   });
-  const runAgentOperation = async (event: Electron.IpcMainInvokeEvent, input: unknown, route: 'plan' | 'file-proposal') => {
-    const parsed = agentOperationInput.safeParse(input);
+  const runAgentOperation = async (event: Electron.IpcMainInvokeEvent, input: unknown, route: 'plan' | 'file-proposal' | 'draft') => {
+    const parsed = (route === 'draft' ? draftInput : agentOperationInput).safeParse(input);
     if (!parsed.success) throw new Error('Invalid task planning request');
     if (agentOperationControllers.has(parsed.data.requestId)) throw new Error('Agent request id is already active');
     const controller = new AbortController();
@@ -127,7 +128,8 @@ function registerBackendHandlers(workspaces: WorkspaceFileService, inspections: 
     agentOperationControllers.set(parsed.data.requestId, controller);
     try {
       const { id, requestId: _requestId, ...body } = parsed.data;
-      return await backendJson(`/conversations/${id}/${route}`, {
+      const path = route === 'draft' ? `/tasks/${id}/draft` : `/conversations/${id}/${route}`;
+      return await backendJson(path, {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: controller.signal,
       }, 95_000);
     } finally {
@@ -136,6 +138,7 @@ function registerBackendHandlers(workspaces: WorkspaceFileService, inspections: 
     }
   };
   ipcMain.handle('agent:plan', (event, input: unknown) => runAgentOperation(event, input, 'plan'));
+  ipcMain.handle('agent:draft', (event, input: unknown) => runAgentOperation(event, input, 'draft'));
   ipcMain.handle('agent:file-proposal', (event, input: unknown) => runAgentOperation(event, input, 'file-proposal'));
   ipcMain.handle('agent:cancel', (_event, input: unknown) => {
     const parsed = agentCancelInput.safeParse(input);
@@ -333,7 +336,7 @@ async function createWindow(): Promise<void> {
     backgroundColor: '#090c20',
     autoHideMenuBar: true,
     webPreferences: {
-      preload: join(import.meta.dirname, '../preload/index.mjs'),
+      preload: join(import.meta.dirname, '../preload/index.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,

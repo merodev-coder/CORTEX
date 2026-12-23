@@ -50,6 +50,7 @@ declare global {
       createTask: (description: string, conversationId?: string | null) => Promise<unknown>;
       createTasks: (descriptions: string[], conversationId?: string | null) => Promise<unknown>;
       createPlan: (id: string, goal: string, requestId: string) => Promise<unknown>;
+      draftTask: (id: string, previousId: string | null, requestId: string) => Promise<{ task: Task }>;
       proposeFile: (id: string, goal: string, requestId: string) => Promise<unknown>;
       cancelAgentOperation: (requestId: string) => Promise<{ cancelled: boolean }>;
       createAgentFile: (id: string, path: string, content: string) => Promise<{ cancelled: boolean; size?: number }>;
@@ -119,6 +120,8 @@ function App() {
   }
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const draftRun = React.useRef<{ requestId: string; stopped: boolean } | null>(null);
+  const [draftProgress, setDraftProgress] = useState('');
   const [taskError, setTaskError] = useState<string | null>(null);
   const [agentPlan, setAgentPlan] = useState<{ conversationId: string; plan: AgentPlan } | null>(null);
   const [planning, setPlanning] = useState(false);
@@ -417,7 +420,35 @@ function App() {
     setView('chat');
   };
 
-  const saveAgentPlan = async () => {
+  const runDrafts = async (queue: Task[]) => {
+    if (draftRun.current) return;
+    const run = { requestId: '', stopped: false };
+    draftRun.current = run;
+    let previous: string | null = null;
+    setTaskError(null);
+    try {
+      for (const [index, step] of queue.entries()) {
+        if (run.stopped) break;
+        run.requestId = crypto.randomUUID();
+        setDraftProgress(`Drafting step ${index + 1} of ${queue.length}`);
+        setTasks(current => current.map(item => item.id === step.id ? { ...item, state: 'running' } : item));
+        const { task } = await window.cortex.draftTask(step.id, previous, run.requestId);
+        setTasks(current => current.map(item => item.id === step.id ? task : item));
+        previous = task.id;
+      }
+    } catch {
+      setTaskError(run.stopped ? 'Stopped drafting. Saved results are available below.' : 'Drafting stopped. Check Ollama and review the remaining steps.');
+    } finally {
+      draftRun.current = null;
+      setDraftProgress('');
+      try {
+        const snapshot = await window.cortex.listTasks() as { tasks: Task[] };
+        setTasks(snapshot.tasks);
+      } catch { setTaskError('Reconnect to refresh task status.'); }
+    }
+  };
+
+  const saveAgentPlan = async (draft = false) => {
     if (!agentPlan || savingPlan || !isValidAgentPlan(agentPlan.plan)) return;
     setSavingPlan(true);
     try {
@@ -429,6 +460,7 @@ function App() {
       setTaskError(null);
       setAgentPlan(null);
       setView('tasks');
+      if (draft) void runDrafts(result.tasks);
     } catch {
       setError('Could not save the plan to the local task board.');
     } finally {
@@ -804,7 +836,8 @@ function App() {
                   <GlassButton size="sm" material="tinted" className="accent" disabled={savingPlan || !isValidAgentPlan(agentPlan.plan)} onClick={() => void saveAgentPlan()}>
                     {savingPlan ? 'Saving…' : 'Track these steps'}
                   </GlassButton>
-                  <span>{isValidAgentPlan(agentPlan.plan) ? 'Saving adds local task records only. It does not run commands or change files.' : 'Enter a 2–120 character title and keep 1–12 non-empty steps under 1,000 characters each.'}</span>
+                  <GlassButton size="sm" material="tinted" disabled={savingPlan || !!draftProgress || !isValidAgentPlan(agentPlan.plan)} onClick={() => void saveAgentPlan(true)}>Draft all steps</GlassButton>
+                  <span>{isValidAgentPlan(agentPlan.plan) ? 'Track saves a checklist. Draft runs each step in order with local AI and saves text for review. No files or commands are run.' : 'Enter a 2–120 character title and keep 1–12 non-empty steps under 1,000 characters each.'}</span>
                 </div>
               </article>
             )}
@@ -823,7 +856,14 @@ function App() {
           <p className="chat-footnote">Local inference through Ollama · Attached file text is saved with this conversation</p>
         </section> : view === 'tasks' ? <section className="tasks-view">
           <header className="tasks-header"><div><p className="eyebrow">PERSISTENT LOCAL WORK</p><h1>Task board.</h1></div><GlassButton size="md" material="tinted" className="accent" onClick={() => void createTask()}>Create task</GlassButton></header>
-          <p className="task-intro">Track manual work or saved Agent plan steps. Tasks on this board do not run commands or change files.</p>
+          <p className="task-intro">Review AI drafts and track manual work. Completing a draft does not perform external actions.</p>
+          {draftProgress && <div className="task-actions" role="status">{draftProgress} <button type="button" onClick={() => {
+            const run = draftRun.current;
+            if (!run) return;
+            run.stopped = true;
+            setDraftProgress('Stopping…');
+            void window.cortex.cancelAgentOperation(run.requestId).catch(() => setTaskError('Stopping after the current step.'));
+          }}>Stop drafting</button></div>}
           {taskError && <p className="task-error" role="alert">{taskError}</p>}
           {tasks.length ? <div className="task-list">{tasks.map((task) => <article className="task-card" key={task.id}>
             <div className="task-card-meta"><span className={`task-state ${task.state}`}>{task.state}</span><time dateTime={task.updatedAt}>Updated {new Date(task.updatedAt).toLocaleString()}</time></div>
@@ -832,7 +872,8 @@ function App() {
             {task.result && <p className="task-result">{task.result}</p>}
             {task.errorCode && <p className="task-failure">Failure code: <code>{task.errorCode}</code></p>}
             {task.state === 'failed' && task.errorCode === 'interrupted_by_restart' && <p className="task-result">The backend restarted while this task was running. Review its prior effects before creating a follow-up task.</p>}
-            {(task.state === 'pending' || task.state === 'running') && <div className="task-actions">
+            {!draftProgress && (task.state === 'pending' || task.state === 'running') && <div className="task-actions">
+              {task.state === 'pending' && task.conversationId && <button type="button" onClick={() => void runDrafts([task])}>Draft with AI</button>}
               {task.state === 'pending' && <button type="button" onClick={() => void transitionTask(task, 'running')}>Mark running</button>}
               {task.state === 'running' && <><button type="button" onClick={() => void transitionTask(task, 'completed')}>Mark complete</button><button type="button" onClick={() => void transitionTask(task, 'failed')}>Mark failed</button></>}
               <button type="button" className="task-cancel" onClick={() => void transitionTask(task, 'cancelled')}>Cancel</button>

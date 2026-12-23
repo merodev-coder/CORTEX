@@ -9,6 +9,7 @@
     "apps/desktop"
   ],
   "scripts": {
+    "package:windows": "npm run build:backend && npm run build:desktop && npm run package:windows -w @cortex/desktop",
     "dev:backend": "npm --workspace @cortex/backend run dev",
     "dev:website": "npm --workspace @cortex/website run dev",
     "dev:desktop": "npm --workspace @cortex/desktop run dev",

@@ -7,7 +7,7 @@ CORTEX will begin as a modular monolith. The local backend owns orchestration, p
 ```text
 Website (separate deliverable)
 
-Electron renderer (React, Three.js)
+Electron renderer (React, Canvas)
           │ narrow, validated IPC
 Electron main / preload
           │ authenticated loopback API or managed process boundary
@@ -37,7 +37,7 @@ assets/
 
 This is a target structure, not a claim that these applications or modules already exist.
 
-The website and Electron shell now exist as initial foundations. The backend exposes health, task-state, local Ollama status/model/chat endpoints, and persisted conversation routes. Chat streams pass through a narrow preload IPC boundary; the renderer does not contact Ollama directly. Conversation history and selected model are stored in SQLite. The desktop file browser grants access to chosen directories and keeps list, read, write, rename, search, and confirmed delete operations in Electron main. Agent proposals can be saved as local tasks, and approved file drafts create new text files through the workspace service. The Agent view also exposes five fixed, read-only Git inspections behind native approval. Broader agent execution, external provider adapters, and speech remain future work.
+The website and Electron shell now exist as initial foundations. The backend exposes health, task-state, local Ollama status/model/chat endpoints, and persisted conversation routes. Chat streams pass through a narrow preload IPC boundary; the renderer does not contact Ollama directly. Conversation history and selected model are stored in SQLite. The desktop file browser grants access to chosen directories and keeps list, read, write, rename, search, and confirmed delete operations in Electron main. Agent proposals can be saved as local tasks, and approved file drafts create new text files through the workspace service. The Agent view also exposes five fixed, read-only Git inspections behind native approval. Windows dictation fills an editable draft. Broader agent execution and external provider adapters remain future work.
 
 ## Boundary rules
 
@@ -48,7 +48,7 @@ The website and Electron shell now exist as initial foundations. The backend exp
 - AI providers implement a capability-aware interface for request, streaming, and cancellation. Ollama/local inference is a first-class mode.
 - Tool calls pass through policy checks and workspace grants. Model output is untrusted input.
 - SQLite is the source of truth for structured task/conversation state; project files and model assets remain ordinary local files.
-- The 3D companion consumes status and interaction contracts. Its movement lifecycle is separate from agent task lifecycle.
+- Windows activation and dictation use separate child processes. The packaged desktop owns the lifetime of its local Fastify utility process.
 
 ## Task lifecycle
 

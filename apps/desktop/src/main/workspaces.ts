@@ -112,6 +112,11 @@ export class WorkspaceFileService {
     return { size: bytes.byteLength };
   }
 
+  async newTextFile(id: string, requestedPath: string): Promise<void> {
+    const path = await this.resolvePath(id, requestedPath, true);
+    await writeFile(path, '', { flag: 'wx', mode: 0o600 });
+  }
+
   async createFile(id: string, requestedPath: string, content: string): Promise<{ size: number }> {
     if (content.includes('\0')) throw new Error('Agent file proposals must contain text only');
     const bytes = Buffer.from(content, 'utf8');

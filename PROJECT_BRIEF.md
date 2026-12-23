@@ -2,7 +2,7 @@
 
 ## Product
 
-CORTEX is a local-first, voice-first AI desktop companion. It combines user-configured AI, controlled local tools, task planning, local memory, and a customizable 3D character. It does not provide a proprietary model.
+CORTEX is a local-first, voice-first AI desktop companion. It combines user-configured AI, controlled local tools, task planning, local memory, and a configurable desktop shortcut. It does not provide a proprietary model.
 
 ## Deliverables
 
@@ -13,12 +13,12 @@ The website is not a runtime dependency of the desktop application. External AI 
 
 ## Brand
 
-- Royal Purple: `#723CD6`
-- White: `#FCFFFF`
-- Sunglow Gold: `#EDB158`
+- Midnight Indigo `#16183B`
+- Ivory `#F6F3E9`
+- Citron `#DCF64C`
 - Tagline: “Your AI. Your Environment. Your Rules.”
 
-The supplied references establish a dark purple interface, restrained gold highlights, a prominent companion, and a clean landing page. The palette should inform shared design tokens without making every surface glossy.
+The website and desktop share woven indigo fabric, ivory typography, a citron waveform and a focus mark.
 
 ## Delivery phases
 
@@ -29,7 +29,7 @@ The supplied references establish a dark purple interface, restrained gold highl
 5. Local and optional external AI providers
 6. Voice capture, recognition, synthesis, and playback
 7. Permissioned agent tools and task recovery
-8. Persistent 3D companion and user model import
+8. Custom keyboard and mouse activation
 9. Security, packaging, and release readiness
 
 Each phase must be presented as complete only after its behavior is implemented and verified.

@@ -11,7 +11,7 @@ The project has two deliverables:
 
 ## Project status
 
-CORTEX is in its foundation phase. The repository structure, backend, website, and desktop application are being built incrementally. No installer or release is available yet.
+CORTEX is in development. No public Windows release is available yet.
 
 ## Planned stack
 
@@ -32,7 +32,7 @@ CORTEX is in its foundation phase. The repository structure, backend, website, a
 
 ## Development
 
-The website, desktop shell, and backend foundation are in place. The backend includes an optional local Ollama adapter and API routes. The Agent currently supports reviewed plans, create-only workspace file drafts, and approved read-only Git inspections; broader agent execution, external providers, voice workflows, and desktop model rendering remain under development. Start the local development stack with `npm run dev` after installing dependencies. See [DEVELOPMENT.md](DEVELOPMENT.md) for the workflow and prerequisites.
+The website, desktop shell, and backend foundation are in place. The backend includes an optional local Ollama adapter and API routes. The Agent currently supports reviewed plans, create-only workspace file drafts, and approved read-only Git inspections; broader agent execution and external providers remain under development. Start the local development stack with `npm run dev` after installing dependencies. See [DEVELOPMENT.md](DEVELOPMENT.md) for the workflow and prerequisites.
 
 ### Website
 
@@ -46,6 +46,14 @@ Use Node 22.18+ and run `npm run dev:website`. For production, run `npm run buil
 4. Choose **Chat**, select an installed model, and start a conversation. Conversations are stored in local SQLite and are restored when the app reopens.
 
 The Ollama model status and streaming conversation flow are implemented. The live Ollama workflow could not be exercised in this environment because Ollama is not installed here; automated tests cover the local provider stream and conversation persistence with a deterministic provider fixture.
+
+### Windows desktop
+
+With CORTEX open or minimized, double-tap **Left Alt** to focus chat. Settings lets you switch to a mouse side button, a keyboard combination or no trigger. The Alt and mouse triggers still reach the foreground application. A registered keyboard shortcut can override an application shortcut.
+
+Choose **Dictate** to capture one phrase using an installed Windows speech recognizer. Keep the window focused. Review the transcript and press **Send** when ready. Recognition requires a compatible Windows language pack and microphone access. Recording stops on cancellation, loss of focus or after 30 seconds.
+
+To build the portable app on Windows x64, install Node 22.18+ and .NET Framework 4.8, run `npm ci` and `npm run package:windows`. Extract the full ZIP and run `CORTEX.exe`. The package starts the backend on loopback port 4317. Ollama and Git are separate installations.
 
 ### Scoped local files
 

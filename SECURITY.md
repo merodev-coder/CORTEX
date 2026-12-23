@@ -27,3 +27,7 @@ Store provider keys using OS-protected credential storage. Redact secrets from e
 ## Desktop boundaries
 
 Use a sandboxed renderer, context isolation, and a narrow preload API. Validate IPC payloads and keep privileged APIs in the main process/backend. Restrict top-level navigation to the exact development origin or packaged renderer file, and deny new windows. Restrict the local API to loopback and require a random bearer token for all routes except the non-sensitive health check. Keep the token in user-scoped local app data and out of the renderer.
+
+## Windows activation and speech
+
+The native trigger process checks only the configured left Alt or side button state. It emits activation events and does not save input. Keyboard combinations use Electron global shortcuts. Activation brings the app forward without starting recording. Dictation uses a separate, time-limited local Windows speech process. Audio levels drive the meter and recognized text goes into the editable draft. The website has a simulated meter and requests no microphone access.

@@ -1,0 +1,33 @@
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { basename, join, relative, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+
+if (process.platform !== 'win32' || process.arch !== 'x64') throw new Error('Build on Windows x64');
+const require = createRequire(import.meta.url);
+const runtime = require('electron');
+const root = resolve('../..');
+const output = join(root,'release');
+mkdirSync(output,{recursive:true});
+const build = mkdtempSync(join(output,'windows-'));
+const folder = join(build,'CORTEX');
+const app = join(folder,'resources/app');
+cpSync(resolve(runtime,'..'),folder,{recursive:true,filter:path=>basename(path)!=='default_app.asar'});
+renameSync(join(folder,'electron.exe'),join(folder,'CORTEX.exe'));
+mkdirSync(app,{recursive:true});
+const {version,main} = JSON.parse(readFileSync('package.json','utf8'));
+writeFileSync(join(app,'package.json'),JSON.stringify({name:'CORTEX',version,main,type:'module'}));
+cpSync('out',join(app,'out'),{recursive:true});
+for(const name of ['dist','drizzle','package.json']){
+  cpSync('../backend/'+name,join(app,'backend',name),{recursive:true});
+}
+// Preserve npm's nested versions and optional native SQLite binding.
+const modules = execFileSync(process.execPath,[process.env.npm_execpath,'ls','--workspace','@cortex/backend','--omit=dev','--all','--parseable'],{cwd:root,encoding:'utf8'});
+for(const path of modules.trim().split(/\r?\n/)){
+  const rel = relative(root,path).replaceAll('\\','/');
+  if(!rel.startsWith('node_modules/') || rel.startsWith('node_modules/@cortex/')) continue;
+  cpSync(path,join(app,rel),{recursive:true,filter:file=>basename(file)!=='node_modules'});
+}
+const archive = join(build,'CORTEX-win-x64.zip');
+execFileSync('tar.exe',['-a','-cf',archive,'-C',build,'CORTEX'],{stdio:'inherit'});
+console.log(archive);

@@ -1,3 +1,7 @@
+import { Mark, Signal } from '../../../../visuals/Signal';
+import { Activation } from './Activation';
+import '@fontsource-variable/inter';
+import '@fontsource-variable/inter/wght-italic.css';
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
@@ -31,6 +35,13 @@ function isValidAgentPlan(plan: AgentPlan): boolean {
 declare global {
   interface Window {
     cortex: {
+      trigger: () => Promise<string>;
+      newTextFile: (id:string,path:string) => Promise<void>;
+      setTrigger: (value: string) => Promise<string>;
+      onActivate: (callback: () => void) => () => void;
+      dictate: () => Promise<string>;
+      onLevel: (callback:(level:number)=>void) => () => void;
+      stopVoice: () => Promise<void>;
       backendHealth: () => Promise<{ status: 'online'; payload: unknown } | { status: 'offline' }>;
       openProject: () => Promise<void>;
       ollamaStatus: () => Promise<unknown>;
@@ -66,9 +77,46 @@ declare global {
 }
 
 function App() {
+  const [question,setQuestion] = useState<{label:string;initial:string;done:(answer:string|null)=>void}|null>(null);
+  const ask = (label:string,initial='') => new Promise<string|null>(done=>setQuestion({label,initial,done}));
+  const answer = (value:string|null) => {question?.done(value);setQuestion(null)};
   const [backend, setBackend] = useState<'checking' | 'online' | 'offline'>('checking');
   const [ollama, setOllama] = useState<OllamaStatus | null>(null);
-  const [view, setView] = useState<'overview' | 'chat' | 'agent' | 'tasks' | 'files'>('overview');
+  const [view, setView] = useState<'settings' | 'chat' | 'agent' | 'tasks' | 'files'>('chat');
+  const [listening,setListening] = useState(false);
+  const [levels,setLevels] = useState<number[]>([]);
+  useEffect(()=>window.cortex.onLevel(level=>setLevels(history=>[...history.slice(-23),level])),[]);
+  const [inspectionTarget,setInspectionTarget] = useState('');
+  const composer = React.useRef<HTMLTextAreaElement>(null);
+  const cancelledVoice = React.useRef(false);
+  useEffect(()=>window.cortex.onActivate(()=>{
+    setView('chat');
+    requestAnimationFrame(()=>composer.current?.focus());
+  }),[]);
+  useEffect(()=>{
+    if (view!=='chat' && view!=='agent' && listening) {
+      cancelledVoice.current=true;
+      void window.cortex.stopVoice();
+    }
+  },[view,listening]);
+  async function dictate(){
+    if(listening){cancelledVoice.current=true;await window.cortex.stopVoice();return;}
+    cancelledVoice.current=false;
+    setLevels([]);
+    setListening(true);
+    setError(null);
+    try {
+      const transcript=await window.cortex.dictate();
+      if(cancelledVoice.current)return;
+      if(!transcript)setError('No speech detected. Try again.');
+      else setDraft(previous=>(previous+' '+transcript).trim().slice(0,16000));
+    } catch {
+      if(!cancelledVoice.current)setError('Dictation stopped. Keep CORTEX focused and check your microphone and Windows speech language.');
+    } finally {
+      setListening(false);
+      composer.current?.focus();
+    }
+  }
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [taskError, setTaskError] = useState<string | null>(null);
@@ -211,7 +259,7 @@ function App() {
   };
 
   const createTask = async () => {
-    const description = window.prompt('What should this task track?');
+    const description = await ask('What should this task track?');
     if (!description?.trim()) return;
     try {
       const result = await window.cortex.createTask(description.trim(), selectedId) as { task: Task };
@@ -337,7 +385,7 @@ function App() {
   };
 
   const runInspection = async () => {
-    const targetWorkspaceId = workspaceId ?? workspaces[0]?.id;
+    const targetWorkspaceId = inspectionTarget || workspaceId || workspaces[0]?.id;
     if (!targetWorkspaceId) {
       setError('Grant a workspace in Files before inspecting Git status.');
       setView('files');
@@ -365,7 +413,7 @@ function App() {
     }
     const output = `Command: ${inspection.display}\nExit code: ${inspection.exitCode ?? 'unavailable'}\n\n${inspection.output || '(No output)'}`;
     setPendingAttachment({ name: `${inspection.command}.txt`, content: output.slice(0, 12_000) });
-    setDraft('Review this local Git inspection and suggest a next step.');
+    setDraft(current=>current || 'Review this local Git inspection and suggest a next step.');
     setView('chat');
   };
 
@@ -432,7 +480,7 @@ function App() {
 
   const sendContent = async (contentInput: string, retry = false, attachment: FileAttachment | null = null) => {
     const content = contentInput.trim();
-    if (!content || generating) return;
+    if (!content || generating || listening || planning || proposingFile) return;
     let id = selectedId;
     if (retry && !id) return;
     if (!id) {
@@ -547,12 +595,13 @@ function App() {
 
   const createWorkspaceItem = async (kind: 'file' | 'folder') => {
     if (!workspaceId) return;
-    const name = window.prompt(kind === 'file' ? 'New file name' : 'New folder name');
+    const name = await ask(kind === 'file' ? 'New file name' : 'New folder name');
     if (!name?.trim()) return;
+    if (/[\\/]/.test(name) || ['.','..'].includes(name.trim())) {setFileMessage('Enter a single name.');return;}
     const path = workspacePath ? `${workspacePath}/${name.trim()}` : name.trim();
     try {
       if (kind === 'folder') await window.cortex.createWorkspaceFolder(workspaceId, path);
-      else await window.cortex.writeWorkspaceFile(workspaceId, path, '');
+      else await window.cortex.newTextFile(workspaceId, path);
       await loadWorkspaceDirectory(workspaceId, workspacePath);
       setFileMessage(`${kind === 'file' ? 'File' : 'Folder'} created.`);
     } catch (error) { setFileMessage(error instanceof Error ? error.message : 'Could not create that item.'); }
@@ -583,7 +632,7 @@ function App() {
     if (!workspaceId) return;
     const oldPath = workspacePath ? `${workspacePath}/${entry.name}` : entry.name;
     if (openFilePath && (openFilePath === oldPath || openFilePath.startsWith(`${oldPath}/`)) && !canLeaveOpenFile()) return;
-    const newName = window.prompt('Rename item', entry.name);
+    const newName = await ask('Rename item', entry.name);
     if (!newName?.trim() || newName.trim() === entry.name) return;
     if (/[\\/]/.test(newName.trim()) || newName.trim() === '.' || newName.trim() === '..') { setFileMessage('Use a single item name without path separators.'); return; }
     const destination = workspacePath ? `${workspacePath}/${newName.trim()}` : newName.trim();
@@ -600,6 +649,8 @@ function App() {
       await window.cortex.revokeWorkspace(workspaceId);
       const remaining = await window.cortex.listWorkspaces();
       setWorkspaces(remaining);
+      setInspectionTarget(remaining[0]?.id ?? '');
+      setInspection(null);
       setWorkspaceId(null);
       setWorkspacePath('');
       setWorkspaceEntries([]);
@@ -622,14 +673,22 @@ function App() {
 
   return (
     <div className="desktop-shell">
+      {question && <dialog className="activation" ref={node=>{if(node&&!node.open)node.showModal()}} onCancel={()=>answer(null)}>
+        <form onSubmit={event=>{event.preventDefault();answer(String(new FormData(event.currentTarget).get('name')));}}>
+          <label>{question.label}<input required name="name" defaultValue={question.initial} autoFocus/></label>
+          <button type="button" className="microphone" onClick={()=>answer(null)}>Cancel</button>
+          <button className="accent">Continue</button>
+        </form>
+      </dialog>}
       <aside className="sidebar">
-        <a className="brand" href="#home"><span className="mark">C</span><span>CORTEX</span></a>
+        <a className="brand" href="#home" onClick={()=>setView('chat')}><Mark/>CORTEX</a>
         <nav aria-label="Application sections">
-          <button className={view === 'overview' ? 'active' : ''} onClick={() => setView('overview')}><span>◌</span> Overview</button>
+          <button className="new-chat" onClick={()=>void createConversation()}>＋ New chat</button>
           <button className={view === 'chat' ? 'active' : ''} onClick={() => setView('chat')}><span>◌</span> Chat</button>
           <button className={view === 'agent' ? 'active' : ''} onClick={() => setView('agent')}><span>⠿</span> Agent</button>
           <button className={view === 'tasks' ? 'active' : ''} onClick={() => setView('tasks')}><span>▱</span> Tasks</button>
           <button className={view === 'files' ? 'active' : ''} onClick={() => setView('files')}><span>▤</span> Files</button>
+          <button className={view==='settings'?'active':''} onClick={()=>setView('settings')}>Settings</button>
         </nav>
         <div className="conversation-list">
           <div className="conversation-list-head"><span>CONVERSATIONS</span><button aria-label="New conversation" onClick={() => void createConversation()}>＋</button></div>
@@ -638,14 +697,14 @@ function App() {
         <div className="backend-card"><i className={ollama?.running ? 'online' : backend === 'checking' ? 'checking' : 'offline'} /><div><b>{ollama?.running ? 'Ollama connected' : 'Local AI'}</b><small>{ollama?.running ? `${ollama.models.length} models available` : ollama?.installed ? 'Start Ollama to chat' : 'Install Ollama to continue'}</small></div></div>
       </aside>
       <main className="dashboard" id="home">
-        <header className="windowbar"><span>{view === 'chat' ? 'Local conversation' : view === 'agent' ? 'Agent planning' : view === 'tasks' ? 'Task board' : view === 'files' ? 'Permitted files' : 'Personal workspace'}</span><div className="window-actions"><span className="privacy"><i className={ollama?.running ? 'online' : ''} /> {ollama?.running ? 'Ollama · local only' : 'Local-first runtime'}</span><GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" onClick={() => void window.cortex.openProject()}>Project ↗</GlassButton></div></header>
+        <header className="windowbar"><span>{view === 'chat' ? 'Local conversation' : view === 'agent' ? 'Agent planning' : view === 'tasks' ? 'Task board' : view === 'files' ? 'Permitted files' : 'Personal workspace'}</span><div className="window-actions"><span className="privacy"><i className={ollama?.running ? 'online' : ''} /> {ollama?.running ? 'Ollama · local only' : 'Local-first runtime'}</span><GlassButton size="sm" material="tinted" className="accent" onClick={() => void window.cortex.openProject()}>Project ↗</GlassButton></div></header>
         {view === 'chat' || view === 'agent' ? <section className="chat-view">
           <header className="chat-header">
             <div><p className="eyebrow">{view === 'agent' ? 'LOCAL MODEL · PROPOSE AND REVIEW TASK STEPS' : 'PRIVATE BY DEFAULT · RUNNING ON THIS DEVICE'}</p><h1>{selectedId ? conversations.find((item) => item.id === selectedId)?.title ?? 'Conversation' : view === 'agent' ? 'Plan local work.' : 'Start a conversation'}</h1></div>
             <div className="chat-model-actions">
               <div className="agent-buttons">
-                <GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" disabled={!selectedId || !messages.some((message) => message.role === 'user') || generating || proposingFile || (planning && agentCancelling) || !ollama?.running} onClick={() => planning ? cancelCurrentAgentOperation() : void createAgentPlan()}>{planning ? agentCancelling ? 'Cancelling…' : 'Cancel plan' : 'Plan steps'}</GlassButton>
-                <GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" disabled={!selectedId || !messages.some((message) => message.role === 'user') || generating || planning || (proposingFile && agentCancelling) || !ollama?.running} onClick={() => proposingFile ? cancelCurrentAgentOperation() : void proposeAgentFile()}>{proposingFile ? agentCancelling ? 'Cancelling…' : 'Cancel draft' : 'Draft file'}</GlassButton>
+                <GlassButton size="sm" material="tinted" className="accent" disabled={!selectedId || !messages.some((message) => message.role === 'user') || generating || proposingFile || (planning && agentCancelling) || !ollama?.running} onClick={() => planning ? cancelCurrentAgentOperation() : void createAgentPlan()}>{planning ? agentCancelling ? 'Cancelling…' : 'Cancel plan' : 'Plan steps'}</GlassButton>
+                <GlassButton size="sm" material="tinted" className="accent" disabled={!selectedId || !messages.some((message) => message.role === 'user') || generating || planning || (proposingFile && agentCancelling) || !ollama?.running} onClick={() => proposingFile ? cancelCurrentAgentOperation() : void proposeAgentFile()}>{proposingFile ? agentCancelling ? 'Cancelling…' : 'Cancel draft' : 'Draft file'}</GlassButton>
               </div>
               <label className="model-picker">LOCAL MODEL<select value={selectedModel} onChange={async (event) => { const model = event.target.value; defaultModelInitialized.current = true; if (selectedId) { try { await window.cortex.selectConversationModel(selectedId, model); } catch { setError('Could not select this model.'); return; } } setSelectedModel(model); }} disabled={!ollama?.models.length || generating || planning || proposingFile}><option value="llama3.2:3b" disabled={!ollama?.models.includes('llama3.2:3b')}>Choose installed model</option>{ollama?.models.filter((model) => /llama/i.test(model)).map((model) => <option key={model} value={model}>{model}</option>)}{ollama?.models.filter((model) => !/llama/i.test(model)).map((model) => <option key={model} value={model}>{model} · local</option>)}</select></label>
             </div>
@@ -664,14 +723,14 @@ function App() {
                   {workspaces.length ? (
                     <label>
                       WORKSPACE
-                      <select value={workspaceId ?? workspaces[0]?.id ?? ''} onChange={(event) => setWorkspaceId(event.target.value)}>
+                      <select disabled={inspectionBusy} value={inspectionTarget || workspaceId || ''} onChange={(event) => {setInspectionTarget(event.target.value);setInspection(null)}}>
                         {workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}
                       </select>
                     </label>
                   ) : <span>No workspace is granted.</span>}
                   <label>
                     INSPECTION
-                    <select value={inspectionCommand} onChange={(event) => setInspectionCommand(event.target.value as WorkspaceInspectionId)}>
+                    <select disabled={inspectionBusy} value={inspectionCommand} onChange={(event) => {setInspectionCommand(event.target.value as WorkspaceInspectionId); setInspection(null)}}>
                       <option value="git_status">Git status</option>
                       <option value="git_diff_stat">Git diff summary</option>
                       <option value="git_diff">Working diff (tracked files)</option>
@@ -680,10 +739,10 @@ function App() {
                     </select>
                   </label>
                   <div className="agent-plan-actions">
-                    <GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" disabled={inspectionBusy || !workspaces.length} onClick={() => void runInspection()}>
+                    <GlassButton size="sm" material="tinted" className="accent" disabled={inspectionBusy || !workspaces.length} onClick={() => void runInspection()}>
                       {inspectionBusy ? 'Waiting for approval…' : 'Run inspection'}
                     </GlassButton>
-                    {!workspaces.length && <GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" onClick={() => setView('files')}>Open Files</GlassButton>}
+                    {!workspaces.length && <GlassButton size="sm" material="tinted" className="accent" onClick={() => setView('files')}>Open Files</GlassButton>}
                   </div>
                 </div>
                 {inspection && (
@@ -694,7 +753,7 @@ function App() {
                     </div>
                     <code>{inspection.display}</code>
                     <pre>{inspection.output || '(No output)'}</pre>
-                    <GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" onClick={attachInspectionToChat} disabled={Boolean(pendingAttachment)}>
+                    <GlassButton size="sm" material="tinted" className="accent" onClick={attachInspectionToChat} disabled={Boolean(pendingAttachment)}>
                       Attach result to Chat
                     </GlassButton>
                   </div>
@@ -742,22 +801,28 @@ function App() {
                   <button type="button" className="agent-plan-add-step" disabled={savingPlan || agentPlan.plan.steps.length === 12} onClick={addAgentPlanStep}>
                     Add step {agentPlan.plan.steps.length}/12
                   </button>
-                  <GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" disabled={savingPlan || !isValidAgentPlan(agentPlan.plan)} onClick={() => void saveAgentPlan()}>
+                  <GlassButton size="sm" material="tinted" className="accent" disabled={savingPlan || !isValidAgentPlan(agentPlan.plan)} onClick={() => void saveAgentPlan()}>
                     {savingPlan ? 'Saving…' : 'Track these steps'}
                   </GlassButton>
                   <span>{isValidAgentPlan(agentPlan.plan) ? 'Saving adds local task records only. It does not run commands or change files.' : 'Enter a 2–120 character title and keep 1–12 non-empty steps under 1,000 characters each.'}</span>
                 </div>
               </article>
             )}
-            {fileProposal && <article className="agent-file-proposal"><div className="agent-plan-heading"><span>PROPOSED FILE</span><b>Review every field before approval</b></div><small className="agent-plan-origin">Conversation: {conversations.find((conversation) => conversation.id === fileProposal.conversationId)?.title ?? 'Saved conversation'}</small><p className="agent-file-safety">Creating this file requires native approval. Existing files are protected, and the contents will not be executed.</p><label>RELATIVE FILE PATH<input value={fileProposal.proposal.path} onChange={(event) => setFileProposal((current) => current ? { ...current, proposal: { ...current.proposal, path: event.target.value } } : current)} disabled={creatingFile || Boolean(createdFilePath)} /></label><p className="agent-file-rationale">{fileProposal.proposal.rationale}</p><label>PROPOSED CONTENT<textarea value={fileProposal.proposal.content} onChange={(event) => setFileProposal((current) => current ? { ...current, proposal: { ...current.proposal, content: event.target.value } } : current)} spellCheck={false} disabled={creatingFile || Boolean(createdFilePath)} /></label><div className="agent-file-target">{workspaces.length ? <label className="workspace-picker">TARGET WORKSPACE<select value={proposalWorkspaceId ?? workspaces[0]?.id ?? ''} onChange={(event) => setProposalWorkspaceId(event.target.value)}>{workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}</select></label> : <span>No workspace is granted. Open Files to choose one.</span>}<div className="agent-plan-actions"><GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" disabled={creatingFile || Boolean(createdFilePath) || !workspaces.length} onClick={() => void createProposedFile()}>{creatingFile ? 'Waiting for approval…' : createdFilePath ? 'File created' : 'Create file'}</GlassButton>{!workspaces.length && <GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" onClick={() => setView('files')}>Open Files</GlassButton>}<button type="button" className="agent-dismiss" onClick={() => { setFileProposal(null); setProposalWorkspaceId(null); setCreatedFilePath(null); setCreatedFileWorkspaceId(null); }}>Dismiss</button></div></div>{createdFilePath && <div className="agent-file-created" role="status"><p>Created {createdFilePath} after native approval. Existing files are never overwritten.</p><GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" onClick={() => void openCreatedAgentFile()}>Open in Files</GlassButton></div>}</article>}
-            {messages.length === 0 && <div className="empty-chat"><span className="empty-orb">C</span><h2>What would you like to think through?</h2><p>Your messages stay in local conversation storage. Responses use the selected Ollama model on this machine.</p></div>}
+            {fileProposal && <article className="agent-file-proposal"><div className="agent-plan-heading"><span>PROPOSED FILE</span><b>Review every field before approval</b></div><small className="agent-plan-origin">Conversation: {conversations.find((conversation) => conversation.id === fileProposal.conversationId)?.title ?? 'Saved conversation'}</small><p className="agent-file-safety">Creating this file requires native approval. Existing files are protected, and the contents will not be executed.</p><label>RELATIVE FILE PATH<input value={fileProposal.proposal.path} onChange={(event) => setFileProposal((current) => current ? { ...current, proposal: { ...current.proposal, path: event.target.value } } : current)} disabled={creatingFile || Boolean(createdFilePath)} /></label><p className="agent-file-rationale">{fileProposal.proposal.rationale}</p><label>PROPOSED CONTENT<textarea value={fileProposal.proposal.content} onChange={(event) => setFileProposal((current) => current ? { ...current, proposal: { ...current.proposal, content: event.target.value } } : current)} spellCheck={false} disabled={creatingFile || Boolean(createdFilePath)} /></label><div className="agent-file-target">{workspaces.length ? <label className="workspace-picker">TARGET WORKSPACE<select value={proposalWorkspaceId ?? workspaces[0]?.id ?? ''} onChange={(event) => setProposalWorkspaceId(event.target.value)}>{workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}</select></label> : <span>No workspace is granted. Open Files to choose one.</span>}<div className="agent-plan-actions"><GlassButton size="sm" material="tinted" className="accent" disabled={creatingFile || Boolean(createdFilePath) || !workspaces.length} onClick={() => void createProposedFile()}>{creatingFile ? 'Waiting for approval…' : createdFilePath ? 'File created' : 'Create file'}</GlassButton>{!workspaces.length && <GlassButton size="sm" material="tinted" className="accent" onClick={() => setView('files')}>Open Files</GlassButton>}<button type="button" className="agent-dismiss" onClick={() => { setFileProposal(null); setProposalWorkspaceId(null); setCreatedFilePath(null); setCreatedFileWorkspaceId(null); }}>Dismiss</button></div></div>{createdFilePath && <div className="agent-file-created" role="status"><p>Created {createdFilePath} after native approval. Existing files are never overwritten.</p><GlassButton size="sm" material="tinted" className="accent" onClick={() => void openCreatedAgentFile()}>Open in Files</GlassButton></div>}</article>}
+            {(listening || (!messages.length && view==='chat')) && <div className="voice-stage">
+              <Signal/><h2>{listening?'Listening…':'What’s next?'}</h2>
+              {listening && <div className="meter" aria-label="Microphone level">
+                {Array.from({length:24},(_,i)=><i key={i} style={{height:4+(levels.at(i-24)??0)*.38}}/>)}
+              </div>}
+              <p>{listening?'Speak one sentence. Review it before sending.':'Type a message or use the microphone to dictate.'}</p>
+            </div>}
             {messages.map((message) => <article className={`message ${message.role}`} key={message.id}><span className="message-role">{message.role === 'assistant' ? 'CORTEX' : 'YOU'}</span><p>{message.content}</p>{message.attachments?.map((attachment, index) => <div className="message-attachment" key={`${attachment.name}-${index}`}><span>LOCAL FILE</span><b>{attachment.name}</b></div>)}</article>)}
             {generating && <div className="thinking"><i /><i /><i /> Thinking locally…</div>}
           </div>
-          <div className="composer-area">{pendingAttachment && <div className="pending-attachment"><span>FILE CONTEXT</span><b>{pendingAttachment.name}</b><button type="button" onClick={() => setPendingAttachment(null)}>Remove</button></div>}<form className="composer" onSubmit={(event) => void sendMessage(event)}><textarea aria-label="Message CORTEX" placeholder={ollama?.running ? 'Ask anything…' : 'Start Ollama and install a model to chat'} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} disabled={!ollama?.running || generating || planning || proposingFile} rows={2} />{generating ? <button type="button" className="stop-button" onClick={stopGeneration}>Stop response</button> : <button type="submit" className="send-button" disabled={!draft.trim() || !ollama?.running || planning || proposingFile}>Send <span>↗</span></button>}</form></div>
+          <div className="composer-area">{pendingAttachment && <div className="pending-attachment"><span>FILE CONTEXT</span><b>{pendingAttachment.name}</b><button type="button" onClick={() => setPendingAttachment(null)}>Remove</button></div>}<form className="composer" onSubmit={(event) => void sendMessage(event)}><textarea ref={composer} maxLength={16000} aria-label="Message CORTEX" placeholder={ollama?.running ? 'Ask anything…' : 'Start Ollama and install a model to chat'} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} disabled={generating || planning || proposingFile} rows={2} /><button type="button" className="microphone" aria-pressed={listening} disabled={generating || planning || proposingFile} onClick={()=>void dictate()}>{listening?"Stop mic":"Dictate"}</button>{generating ? <button type="button" className="stop-button" onClick={stopGeneration}>Stop response</button> : <button type="submit" className="send-button" disabled={listening || !draft.trim() || !ollama?.running || planning || proposingFile}>Send <span>↗</span></button>}</form></div>
           <p className="chat-footnote">Local inference through Ollama · Attached file text is saved with this conversation</p>
         </section> : view === 'tasks' ? <section className="tasks-view">
-          <header className="tasks-header"><div><p className="eyebrow">PERSISTENT LOCAL WORK</p><h1>Task board.</h1></div><GlassButton size="md" material="tinted" className="bg-[#723CD6] text-white" onClick={() => void createTask()}>Create task</GlassButton></header>
+          <header className="tasks-header"><div><p className="eyebrow">PERSISTENT LOCAL WORK</p><h1>Task board.</h1></div><GlassButton size="md" material="tinted" className="accent" onClick={() => void createTask()}>Create task</GlassButton></header>
           <p className="task-intro">Track manual work or saved Agent plan steps. Tasks on this board do not run commands or change files.</p>
           {taskError && <p className="task-error" role="alert">{taskError}</p>}
           {tasks.length ? <div className="task-list">{tasks.map((task) => <article className="task-card" key={task.id}>
@@ -774,7 +839,7 @@ function App() {
             </div>}
           </article>)}</div> : <div className="task-empty"><span className="empty-orb">✓</span><h2>No tracked tasks yet.</h2><p>Create a task to record work and its state. This board keeps task tracking separate from actions that could affect your files.</p></div>}
         </section> : view === 'files' ? <section className="files-view">
-          <header className="files-header"><div><p className="eyebrow">USER-GRANTED ACCESS · LOCAL FILES</p><h1>Workspace files.</h1></div><GlassButton size="md" material="tinted" className="bg-[#723CD6] text-white" onClick={() => void chooseWorkspace()}>Choose folder</GlassButton></header>
+          <header className="files-header"><div><p className="eyebrow">USER-GRANTED ACCESS · LOCAL FILES</p><h1>Workspace files.</h1></div><GlassButton size="md" material="tinted" className="accent" onClick={() => void chooseWorkspace()}>Choose folder</GlassButton></header>
           <div className="files-toolbar">
             <label className="workspace-picker">WORKSPACE<select value={workspaceId ?? ''} onChange={(event) => { const id = event.target.value; if (id) void loadWorkspaceDirectory(id, ''); }}><option value="" disabled>Choose a permitted folder</option>{workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}</select></label>
             <label className="file-search">SEARCH FILES<input type="search" value={fileSearch} onChange={(event) => void searchWorkspace(event.target.value)} placeholder="Find by name" disabled={!workspaceId} /></label>
@@ -788,18 +853,7 @@ function App() {
               <div className="file-editor">{openFilePath ? <><div className="editor-heading"><span>{openFilePath}</span><div className="editor-actions"><button type="button" onClick={attachOpenFileToChat}>Ask CORTEX</button><button type="button" disabled={fileBusy} onClick={() => void saveWorkspaceFile()}>{fileBusy ? 'Saving…' : 'Save file'}</button></div></div><textarea aria-label={`Edit ${openFilePath}`} value={openFileContent} onChange={(event) => setOpenFileContent(event.target.value)} spellCheck={false} /> </> : <div className="file-empty-hint">Select a text file to open it here. Binary and oversized files are blocked by the editor.</div>}</div>
             </div>
           </div>}
-        </section> : <>
-        <section className="welcome">
-          <div className="welcome-copy"><p className="eyebrow">YOUR WORKSPACE · READY WHEN YOU ARE</p><h1>Make room for<br /><em>what’s next.</em></h1><p className="lead">CORTEX is taking shape as a private companion for your projects and ideas.</p><div className="status-pill"><i className={backend} /> {backend === 'online' ? 'Backend connected' : 'Backend foundation · ' + backend}</div></div>
-          <div className="mascot-stage" aria-label="CORTEX companion concept"><div className="halo" /><div className="mascot"><div className="antenna" /><div className="head"><div className="visor"><span /><span /></div><div className="ear" /></div><div className="neck" /><div className="body"><b>C</b></div></div><span className="stage-label">COMPANION SYSTEM · PREVIEW</span></div>
-        </section>
-        <section className="workspace-section" id="projects"><div className="section-head"><div><p className="eyebrow">THE FOUNDATION</p><h2>Your workspace, thoughtfully built.</h2></div><span className="section-meta">MILESTONE 01 / 13</span></div><div className="feature-row">
-          <article className="feature"><span className="feature-number">01</span><div className="feature-icon">⌘</div><h3>Local backend</h3><p>Fastify runs on loopback. SQLite stores structured project data on this machine.</p><span className="feature-state">{backend === 'online' ? 'RUNNING' : 'FOUNDATION'}</span></article>
-          <article className="feature"><span className="feature-number">02</span><div className="feature-icon">◈</div><h3>Permissioned workspaces</h3><p>Workspace path grants and traversal checks form the base for controlled file tools.</p><span className="feature-state">IN DEVELOPMENT</span></article>
-          <article className="feature"><span className="feature-number">03</span><div className="feature-icon">⌁</div><h3>Offline-capable AI</h3><p>Ollama uses a locally installed model. Conversations stay in local SQLite storage.</p><span className="feature-state">{ollama?.running ? 'OLLAMA CONNECTED' : 'CHECK LOCAL AI'}</span></article>
-        </div></section>
-        <footer><span>YOUR AI. YOUR ENVIRONMENT. YOUR RULES.</span><span>Desktop foundation preview</span></footer>
-        </>}
+        </section> : <Activation/>}
       </main>
     </div>
   );

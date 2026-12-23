@@ -1,6 +1,21 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('cortex', {
+  trigger: () => ipcRenderer.invoke('activation:get'),
+  newTextFile: (id:string,path:string) => ipcRenderer.invoke('workspace:new-file',{id,path}),
+  setTrigger: (value: string) => ipcRenderer.invoke('activation:set', value),
+  onActivate: (callback: () => void) => {
+    const listener = () => callback();
+    ipcRenderer.on('activation:open', listener);
+    return () => ipcRenderer.removeListener('activation:open', listener);
+  },
+  dictate: () => ipcRenderer.invoke('voice:start'),
+  onLevel: (callback:(level:number)=>void) => {
+    const listener = (_event:Electron.IpcRendererEvent, level:number) => callback(level);
+    ipcRenderer.on('voice:level',listener);
+    return () => ipcRenderer.removeListener('voice:level',listener);
+  },
+  stopVoice: () => ipcRenderer.invoke('voice:stop'),
   openProject: () => ipcRenderer.invoke('app:open-project') as Promise<void>,
   backendHealth: () => ipcRenderer.invoke('backend:health') as Promise<
     { status: 'online'; payload: unknown } | { status: 'offline' }

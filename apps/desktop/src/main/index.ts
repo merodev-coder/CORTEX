@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
+import { registerActivation } from './activation.js';
+import { app, BrowserWindow, dialog, ipcMain, session, shell, utilityProcess } from 'electron';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -249,6 +250,10 @@ function registerBackendHandlers(workspaces: WorkspaceFileService, inspections: 
     if (!parsed.success) throw new Error('Invalid workspace file');
     return workspaces.read(parsed.data.id, parsed.data.path);
   });
+  ipcMain.handle('workspace:new-file', (_event, input: unknown) => {
+    const {id,path} = workspaceAgentFileInput.omit({content:true}).parse(input);
+    return workspaces.newTextFile(id,path);
+  });
   ipcMain.handle('workspace:write', (_event, input: unknown) => {
     const parsed = workspaceWriteInput.safeParse(input);
     if (!parsed.success) throw new Error('Invalid file contents');
@@ -274,7 +279,6 @@ function registerBackendHandlers(workspaces: WorkspaceFileService, inspections: 
     if (!parsed.success) throw new Error('Invalid workspace inspection');
     const grant = workspaces.listWorkspaces().find((item) => item.id === parsed.data.id);
     if (!grant) throw new Error('Workspace is not granted');
-    const root = await workspaces.resolveGrantedRoot(grant.id);
     const definition = workspaceInspectionCommands[parsed.data.command];
     const confirmation = await dialog.showMessageBox({
       type: 'question', title: 'Run read-only Git inspection?',
@@ -283,6 +287,7 @@ function registerBackendHandlers(workspaces: WorkspaceFileService, inspections: 
       buttons: ['Cancel', 'Run inspection'], defaultId: 0, cancelId: 0, noLink: true,
     });
     if (confirmation.response !== 1) return { cancelled: true };
+    const root = await workspaces.resolveGrantedRoot(grant.id);
     return { cancelled: false, result: await inspections.run(grant.id, root, parsed.data.command) };
   });
   ipcMain.handle('workspace:mkdir', (_event, input: unknown) => {
@@ -324,7 +329,9 @@ async function createWindow(): Promise<void> {
     minWidth: 900,
     minHeight: 640,
     title: 'CORTEX',
-    backgroundColor: '#10091d',
+    icon: join(import.meta.dirname,'../native/cortex.ico'),
+    backgroundColor: '#090c20',
+    autoHideMenuBar: true,
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.mjs'),
       contextIsolation: true,
@@ -333,12 +340,13 @@ async function createWindow(): Promise<void> {
     },
   });
 
+  await registerActivation(window);
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event, url) => {
     if (!isAllowedRendererNavigation(url)) event.preventDefault();
   });
 
-  if (process.env.ELECTRON_RENDERER_URL) {
+  if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
     await window.loadURL(process.env.ELECTRON_RENDERER_URL);
   } else {
     await window.loadFile(join(import.meta.dirname, '../renderer/index.html'));
@@ -348,7 +356,7 @@ async function createWindow(): Promise<void> {
 function isAllowedRendererNavigation(url: string): boolean {
   try {
     const destination = new URL(url);
-    const rendererUrl = process.env.ELECTRON_RENDERER_URL;
+    const rendererUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
     if (rendererUrl) {
       const allowedOrigin = new URL(rendererUrl);
       return destination.origin === allowedOrigin.origin
@@ -363,7 +371,27 @@ function isAllowedRendererNavigation(url: string): boolean {
   }
 }
 
-app.whenReady().then(async () => {
+if (!app.requestSingleInstanceLock()) app.quit();
+else app.whenReady().then(async () => {
+  app.on('second-instance',()=>{
+    const current = BrowserWindow.getAllWindows()[0];
+    if (current?.isMinimized()) current.restore();
+    current?.show();
+    current?.focus();
+  });
+  if (app.isPackaged) {
+    const backend = utilityProcess.fork(join(app.getAppPath(),'backend/dist/main.js'),[],{
+      serviceName:'CORTEX local backend', env:{...process.env,PORT:'4317'}
+    });
+    let quitting = false;
+    app.once('before-quit',()=>{quitting=true;backend.kill()});
+    backend.once('exit',()=>{
+      if (!quitting) {
+        dialog.showErrorBox('CORTEX backend stopped','Close other CORTEX backend processes and restart the app.');
+        app.quit();
+      }
+    });
+  }
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     callback({
       responseHeaders: {

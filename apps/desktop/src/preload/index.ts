@@ -37,7 +37,7 @@ contextBridge.exposeInMainWorld('cortex', {
   readWorkspaceFile: (id: string, path: string) => ipcRenderer.invoke('workspace:read', { id, path }) as Promise<{ content: string; size: number }>,
   writeWorkspaceFile: (id: string, path: string, content: string) => ipcRenderer.invoke('workspace:write', { id, path, content }) as Promise<{ size: number }>,
   createAgentFile: (id: string, path: string, content: string) => ipcRenderer.invoke('workspace:create-agent-file', { id, path, content }) as Promise<{ cancelled: boolean; size?: number }>,
-  runWorkspaceInspection: (id: string, command: 'git_status' | 'git_diff_stat' | 'git_recent') => ipcRenderer.invoke('workspace:inspect', { id, command }) as Promise<unknown>,
+  runWorkspaceInspection: (id: string, command: 'git_status' | 'git_diff_stat' | 'git_diff' | 'git_recent') => ipcRenderer.invoke('workspace:inspect', { id, command }) as Promise<unknown>,
   createWorkspaceFolder: (id: string, path: string) => ipcRenderer.invoke('workspace:mkdir', { id, path }) as Promise<void>,
   moveWorkspaceItem: (id: string, path: string, destination: string) => ipcRenderer.invoke('workspace:move', { id, path, destination }) as Promise<void>,
   deleteWorkspaceItem: (id: string, path: string) => ipcRenderer.invoke('workspace:delete', { id, path }) as Promise<{ cancelled: boolean }>,

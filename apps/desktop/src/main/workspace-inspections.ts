@@ -21,6 +21,11 @@ export const workspaceInspectionCommands = {
     display: 'git --no-pager -c core.fsmonitor=false diff --stat',
     args: ['--no-pager', '-c', 'core.fsmonitor=false', 'diff', '--stat'],
   },
+  git_diff: {
+    label: 'Working diff (tracked files)',
+    display: 'git --no-pager -c core.fsmonitor=false diff --no-ext-diff --no-textconv --unified=3',
+    args: ['--no-pager', '-c', 'core.fsmonitor=false', 'diff', '--no-ext-diff', '--no-textconv', '--unified=3'],
+  },
   git_recent: {
     label: 'Recent commits',
     display: 'git --no-pager -c core.fsmonitor=false log -5 --oneline',

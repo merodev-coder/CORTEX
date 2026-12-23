@@ -17,7 +17,7 @@ type AgentFileProposal = { path: string; rationale: string; content: string };
 type ConversationEvent = { requestId: string; event: string; data: unknown };
 type Workspace = { id: string; name: string };
 type WorkspaceEntry = { name: string; kind: 'file' | 'directory' | 'symlink' | 'other'; size: number };
-type WorkspaceInspectionId = 'git_status' | 'git_diff_stat' | 'git_recent';
+type WorkspaceInspectionId = 'git_status' | 'git_diff_stat' | 'git_diff' | 'git_recent';
 type WorkspaceInspection = { command: WorkspaceInspectionId; label: string; display: string; success: boolean; exitCode: number | null; output: string };
 
 const newId = () => crypto.randomUUID();
@@ -583,7 +583,7 @@ function App() {
                   <span>READ-ONLY WORKSPACE INSPECTION</span>
                   <b>Native approval required</b>
                 </div>
-                <p>Run one fixed Git status, diff summary, or recent-commit check inside a granted workspace. No project scripts or arbitrary commands are run.</p>
+                <p>Run one fixed Git status, diff, or recent-commit check inside a granted workspace. Diff output includes tracked unstaged changes and is capped. No project scripts or arbitrary commands are run.</p>
                 <div className="agent-inspection-controls">
                   {workspaces.length ? (
                     <label>
@@ -598,6 +598,7 @@ function App() {
                     <select value={inspectionCommand} onChange={(event) => setInspectionCommand(event.target.value as WorkspaceInspectionId)}>
                       <option value="git_status">Git status</option>
                       <option value="git_diff_stat">Git diff summary</option>
+                      <option value="git_diff">Working diff (tracked files)</option>
                       <option value="git_recent">Recent commits</option>
                     </select>
                   </label>

@@ -32,7 +32,7 @@ CORTEX is in its foundation phase. The repository structure, backend, website, a
 
 ## Development
 
-The development setup is being established. See [DEVELOPMENT.md](DEVELOPMENT.md) for the planned workflow and prerequisites.
+The website and first backend foundation are in place. The desktop application, provider integrations, voice workflows, and agent tools remain under development. See [DEVELOPMENT.md](DEVELOPMENT.md) for the workflow and prerequisites.
 
 ## Documentation
 

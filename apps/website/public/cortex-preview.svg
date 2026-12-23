@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630">
+  <defs><radialGradient id="a"><stop stop-color="#49217e"/><stop offset="1" stop-color="#10091d"/></radialGradient><linearGradient id="b"><stop stop-color="#fcffff"/><stop offset="1" stop-color="#723cd6"/></linearGradient></defs>
+  <path fill="url(#a)" d="M0 0h1200v630H0z"/><circle cx="925" cy="320" r="250" fill="#723cd6" opacity=".12"/>
+  <path d="m92 243 76-44 76 44v88l-76 44-76-44z" fill="#723cd6"/><text x="125" y="306" fill="#fcffff" font-family="Arial,sans-serif" font-size="72" font-weight="700">C</text>
+  <text x="280" y="292" fill="#fcffff" font-family="Arial,sans-serif" font-size="74" font-weight="700" letter-spacing="14">CORTEX</text>
+  <text x="98" y="410" fill="#d9c5f5" font-family="Arial,sans-serif" font-size="31">Your AI. Your Environment. Your Rules.</text>
+  <text x="100" y="510" fill="#edb158" font-family="Arial,sans-serif" font-size="18" letter-spacing="4">LOCAL-FIRST AI DESKTOP COMPANION</text>
+</svg>

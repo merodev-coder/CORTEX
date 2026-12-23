@@ -47,7 +47,7 @@ const workspaceWriteInput = workspaceFileInput.extend({ content: z.string().max(
 const workspaceMoveInput = workspaceFileInput.extend({ destination: z.string().min(1).max(2000) }).strict();
 const workspaceInspectionInput = z.object({
   id: conversationId,
-  command: z.enum(['git_status', 'git_diff_stat', 'git_diff', 'git_recent']),
+  command: z.enum(['git_status', 'git_diff_stat', 'git_diff', 'git_staged_diff', 'git_recent']),
 }).strict();
 
 function getCortexDataDirectory(): string {

@@ -56,9 +56,10 @@ export class ConversationService {
     return conversation;
   }
 
-  async appendUserMessage(id: string, content: string, attachments: FileAttachment[] = []): Promise<{ conversation: Conversation; history: ChatMessage[] }> {
+  async appendUserMessage(id: string, content: string, attachments: FileAttachment[] = [], signal?: AbortSignal): Promise<{ conversation: Conversation; history: ChatMessage[] }> {
     const { conversation, messages: previous } = await this.get(id);
-    await this.assertModelAvailable(conversation.model);
+    await this.assertModelAvailable(conversation.model, signal);
+    signal?.throwIfAborted();
     const now = new Date();
     await this.db.insert(messages).values({
       id: randomUUID(), conversationId: id, role: 'user', content,
@@ -85,9 +86,10 @@ export class ConversationService {
     return { ...message, attachments: [] };
   }
 
-  async prepareRetry(id: string, content: string): Promise<{ conversation: Conversation; history: ChatMessage[] }> {
+  async prepareRetry(id: string, content: string, signal?: AbortSignal): Promise<{ conversation: Conversation; history: ChatMessage[] }> {
     const { conversation, messages: previous } = await this.get(id);
-    await this.assertModelAvailable(conversation.model);
+    await this.assertModelAvailable(conversation.model, signal);
+    signal?.throwIfAborted();
     const last = previous.at(-1);
     if (!last || last.role !== 'user' || last.content !== content) throw new MessageNotRetryableError();
     return {
@@ -96,8 +98,9 @@ export class ConversationService {
     };
   }
 
-  private async assertModelAvailable(model: string): Promise<void> {
-    const installed = await this.provider.listModels();
+  private async assertModelAvailable(model: string, signal?: AbortSignal): Promise<void> {
+    const installed = await this.provider.listModels(signal);
+    signal?.throwIfAborted();
     if (!installed.includes(model)) throw new ModelUnavailableError(model);
   }
 

@@ -60,19 +60,29 @@ export async function registerConversationRoutes(app: FastifyInstance, conversat
     const conversationId = request.params.id;
     if (activeGenerations.has(conversationId)) return reply.code(409).send({ error: 'generation_in_progress' });
     activeGenerations.add(conversationId);
+    const controller = new AbortController();
+    request.raw.once('aborted', () => controller.abort(new Error('Client cancelled generation')));
+    reply.raw.once('close', () => {
+      if (!reply.raw.writableEnded) controller.abort(new Error('Client cancelled generation'));
+    });
     let prepared;
     try {
       prepared = parsed.data.retry
-        ? await conversations.prepareRetry(request.params.id, parsed.data.content)
-        : await conversations.appendUserMessage(request.params.id, parsed.data.content, (parsed.data.attachments ?? []) as FileAttachment[]);
+        ? await conversations.prepareRetry(request.params.id, parsed.data.content, controller.signal)
+        : await conversations.appendUserMessage(request.params.id, parsed.data.content, (parsed.data.attachments ?? []) as FileAttachment[], controller.signal);
     }
     catch (error) {
       activeGenerations.delete(conversationId);
+      if (controller.signal.aborted) return;
       if (error instanceof ConversationNotFoundError) return reply.code(404).send({ error: 'not_found' });
       if (error instanceof ModelUnavailableError) return reply.code(409).send({ error: 'model_unavailable', model: error.model });
       if (error instanceof MessageNotRetryableError) return reply.code(409).send({ error: 'message_not_retryable' });
       if (error instanceof ProviderUnavailableError) return reply.code(503).send({ error: 'provider_unavailable' });
       throw error;
+    }
+    if (controller.signal.aborted) {
+      activeGenerations.delete(conversationId);
+      return;
     }
 
     reply.hijack();
@@ -81,11 +91,6 @@ export async function registerConversationRoutes(app: FastifyInstance, conversat
       'cache-control': 'no-cache, no-transform',
       connection: 'keep-alive',
       'x-accel-buffering': 'no',
-    });
-    const controller = new AbortController();
-    request.raw.on('aborted', () => controller.abort(new Error('Client cancelled generation')));
-    reply.raw.on('close', () => {
-      if (!reply.raw.writableEnded) controller.abort(new Error('Client cancelled generation'));
     });
     let answer = '';
     try {

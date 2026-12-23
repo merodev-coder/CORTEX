@@ -16,6 +16,7 @@ const chatRequest = z.object({
 export interface OllamaProviderOptions {
   baseUrl?: string;
   timeoutMs?: number;
+  modelListTimeoutMs?: number;
   fetchImpl?: typeof fetch;
 }
 
@@ -39,16 +40,18 @@ export class OllamaProvider implements AIProvider {
   readonly id = 'ollama';
   private readonly baseUrl: URL;
   private readonly timeoutMs: number;
+  private readonly modelListTimeoutMs: number;
   private readonly fetchImpl: typeof fetch;
 
   constructor(options: OllamaProviderOptions = {}) {
     this.baseUrl = localBaseUrl(options.baseUrl ?? process.env.OLLAMA_BASE_URL ?? 'http://127.0.0.1:11434');
     this.timeoutMs = options.timeoutMs ?? 120_000;
+    this.modelListTimeoutMs = options.modelListTimeoutMs ?? 10_000;
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
   async listModels(signal?: AbortSignal): Promise<string[]> {
-    const payload = await this.request('/api/tags', { method: 'GET' }, signal);
+    const payload = await this.request('/api/tags', { method: 'GET' }, signal, this.modelListTimeoutMs);
     const parsed = modelListResponse.safeParse(payload);
     if (!parsed.success) throw new ProviderResponseError('Ollama returned an invalid model list');
     return parsed.data.models.map((model) => model.name);
@@ -123,8 +126,8 @@ export class OllamaProvider implements AIProvider {
     }
   }
 
-  private async request(path: string, init: RequestInit, signal?: AbortSignal): Promise<unknown> {
-    const timeout = AbortSignal.timeout(this.timeoutMs);
+  private async request(path: string, init: RequestInit, signal?: AbortSignal, timeoutMs = this.timeoutMs): Promise<unknown> {
+    const timeout = AbortSignal.timeout(timeoutMs);
     const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
     try {
       const response = await this.fetchImpl(new URL(path, this.baseUrl), { ...init, signal: combined });

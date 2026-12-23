@@ -11,6 +11,7 @@ const runFile = promisify(execFile);
 
 const chatBody = z.object({
   model: z.string().trim().min(1).max(200),
+  format: z.literal('json').optional(),
   messages: z.array(z.object({
     role: z.enum(['system', 'user', 'assistant']),
     content: z.string().max(16_000),
@@ -49,7 +50,11 @@ export async function registerProviderRoutes(app: FastifyInstance, ollama: AIPro
     const parsed = chatBody.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', details: parsed.error.flatten() });
     try {
-      const content = await ollama.chat(parsed.data);
+      const content = await ollama.chat({
+        model: parsed.data.model,
+        messages: parsed.data.messages,
+        ...(parsed.data.format ? { format: parsed.data.format } : {}),
+      });
       return { provider: 'ollama', model: parsed.data.model, content };
     } catch (error) {
       if (error instanceof ProviderUnavailableError) return reply.code(503).send({ error: 'provider_unavailable' });

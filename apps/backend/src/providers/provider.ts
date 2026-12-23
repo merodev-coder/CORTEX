@@ -8,7 +8,7 @@ export interface ChatMessage {
 export interface AIProvider {
   readonly id: string;
   listModels(signal?: AbortSignal): Promise<string[]>;
-  chat(input: { model: string; messages: ChatMessage[]; signal?: AbortSignal }): Promise<string>;
+  chat(input: { model: string; messages: ChatMessage[]; signal?: AbortSignal; format?: 'json' }): Promise<string>;
   stream(input: { model: string; messages: ChatMessage[]; signal?: AbortSignal }): AsyncIterable<string>;
 }
 

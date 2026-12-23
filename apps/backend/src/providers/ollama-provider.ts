@@ -7,6 +7,7 @@ const chatResponse = z.object({ message: z.object({ content: z.string() }) });
 const streamChunk = z.object({ message: z.object({ content: z.string() }), done: z.boolean() });
 const chatRequest = z.object({
   model: z.string().trim().min(1).max(200),
+  format: z.literal('json').optional(),
   messages: z.array(z.object({
     role: z.enum(['system', 'user', 'assistant']),
     content: z.string().max(16_000),
@@ -57,8 +58,8 @@ export class OllamaProvider implements AIProvider {
     return parsed.data.models.map((model) => model.name);
   }
 
-  async chat(input: { model: string; messages: ChatMessage[]; signal?: AbortSignal }): Promise<string> {
-    const parsedInput = chatRequest.safeParse({ model: input.model, messages: input.messages });
+  async chat(input: { model: string; messages: ChatMessage[]; signal?: AbortSignal; format?: 'json' }): Promise<string> {
+    const parsedInput = chatRequest.safeParse({ model: input.model, messages: input.messages, ...(input.format ? { format: input.format } : {}) });
     if (!parsedInput.success) throw new ProviderResponseError('Chat request failed validation');
     const payload = await this.request('/api/chat', {
       method: 'POST',

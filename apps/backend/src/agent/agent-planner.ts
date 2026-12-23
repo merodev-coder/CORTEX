@@ -41,6 +41,7 @@ export class AgentPlanner {
 
     const response = await this.provider.chat({
       model: conversation.model,
+      format: 'json',
       ...(signal ? { signal } : {}),
       messages: [
         {

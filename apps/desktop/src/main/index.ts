@@ -16,6 +16,17 @@ const modelInput = z.object({ id: conversationId, model: z.string().trim().min(1
 const taskCreateInput = z.object({ description: z.string().trim().min(1).max(4000), conversationId: conversationId.nullable().optional() }).strict();
 const taskBatchInput = z.object({ descriptions: z.array(z.string().trim().min(1).max(4000)).min(1).max(12), conversationId: conversationId.nullable().optional() }).strict();
 const agentPlanInput = z.object({ id: conversationId, goal: z.string().trim().min(3).max(4000) }).strict();
+const agentFilePath = z.string().trim().min(1).max(2000).refine((path) => {
+  if (path.startsWith('/') || path.startsWith('\\') || /^[A-Za-z]:/.test(path)) return false;
+  return path.split(/[\\/]/).every((segment) => segment.length > 0 && segment !== '.' && segment !== '..'
+    && !/[<>:"|?*\x00-\x1f]/.test(segment) && !/[. ]$/.test(segment)
+    && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i.test(segment));
+}, 'File path must stay within the selected workspace');
+const workspaceAgentFileInput = z.object({
+  id: conversationId,
+  path: agentFilePath,
+  content: z.string().min(1).max(2_097_152).refine((content) => !content.includes('\0'), 'File content must be text'),
+}).strict();
 const taskTransitionInput = z.object({
   id: conversationId,
   state: z.enum(['running', 'completed', 'failed', 'cancelled']),
@@ -99,6 +110,14 @@ function registerBackendHandlers(workspaces: WorkspaceFileService): void {
     if (!parsed.success) throw new Error('Invalid task planning request');
     const { id, ...body } = parsed.data;
     return backendJson(`/conversations/${id}/plan`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    }, 95_000);
+  });
+  ipcMain.handle('agent:file-proposal', (_event, input: unknown) => {
+    const parsed = agentPlanInput.safeParse(input);
+    if (!parsed.success) throw new Error('Invalid file proposal request');
+    const { id, ...body } = parsed.data;
+    return backendJson(`/conversations/${id}/file-proposal`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
     }, 95_000);
   });
@@ -211,6 +230,21 @@ function registerBackendHandlers(workspaces: WorkspaceFileService): void {
     const parsed = workspaceWriteInput.safeParse(input);
     if (!parsed.success) throw new Error('Invalid file contents');
     return workspaces.write(parsed.data.id, parsed.data.path, parsed.data.content);
+  });
+  ipcMain.handle('workspace:create-agent-file', async (_event, input: unknown) => {
+    const parsed = workspaceAgentFileInput.safeParse(input);
+    if (!parsed.success) throw new Error('Invalid file proposal');
+    const grant = workspaces.listWorkspaces().find((item) => item.id === parsed.data.id);
+    if (!grant) throw new Error('Workspace is not granted');
+    const confirmation = await dialog.showMessageBox({
+      type: 'warning', title: 'Create proposed file?',
+      message: `Create “${parsed.data.path}” in ${grant.name}?`,
+      detail: 'CORTEX will create a new file with the reviewed contents. Existing files will not be overwritten.',
+      buttons: ['Cancel', 'Create file'], defaultId: 0, cancelId: 0, noLink: true,
+    });
+    if (confirmation.response !== 1) return { cancelled: true };
+    const result = await workspaces.createFile(parsed.data.id, parsed.data.path, parsed.data.content);
+    return { cancelled: false, size: result.size };
   });
   ipcMain.handle('workspace:mkdir', (_event, input: unknown) => {
     const parsed = workspaceFileInput.safeParse(input);

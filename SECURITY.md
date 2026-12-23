@@ -14,7 +14,7 @@ The user can explicitly attach the currently open text file to a chat message. C
 
 Never execute unrestricted model-generated shell text. Expose narrow tools with validated arguments, explicit working directories, bounded output, timeouts, cancellation, and policy checks. High-impact actions require user approval.
 
-Agent planning returns schema-validated text only. Saving a plan creates pending task records; no generated step is passed to a command or filesystem tool.
+Agent planning returns schema-validated text only. Saving a plan creates pending task records; no generated step is passed to a command or filesystem tool. The file drafting path accepts one workspace-relative proposal, allows the user to edit it, requires native approval, and creates a new file only. Existing files are protected by exclusive create semantics, and the audit record contains the relative path without file contents.
 
 ## Credentials and logs
 

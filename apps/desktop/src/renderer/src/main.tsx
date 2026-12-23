@@ -13,6 +13,7 @@ type Message = { id: string; role: 'system' | 'user' | 'assistant'; content: str
 type TaskState = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
 type Task = { id: string; conversationId: string | null; description: string; state: TaskState; result: string | null; errorCode: string | null; startedAt: string | null; finishedAt: string | null; createdAt: string; updatedAt: string };
 type AgentPlan = { title: string; summary: string; steps: string[] };
+type AgentFileProposal = { path: string; rationale: string; content: string };
 type ConversationEvent = { requestId: string; event: string; data: unknown };
 type Workspace = { id: string; name: string };
 type WorkspaceEntry = { name: string; kind: 'file' | 'directory' | 'symlink' | 'other'; size: number };
@@ -30,6 +31,8 @@ declare global {
       createTask: (description: string, conversationId?: string | null) => Promise<unknown>;
       createTasks: (descriptions: string[], conversationId?: string | null) => Promise<unknown>;
       createPlan: (id: string, goal: string) => Promise<unknown>;
+      proposeFile: (id: string, goal: string) => Promise<unknown>;
+      createAgentFile: (id: string, path: string, content: string) => Promise<{ cancelled: boolean; size?: number }>;
       transitionTask: (id: string, state: Exclude<TaskState, 'pending'>, outcome?: { result?: string; errorCode?: string }) => Promise<unknown>;
       getConversation: (id: string) => Promise<unknown>;
       createConversation: (model: string) => Promise<unknown>;
@@ -62,6 +65,11 @@ function App() {
   const [agentPlan, setAgentPlan] = useState<{ conversationId: string; plan: AgentPlan } | null>(null);
   const [planning, setPlanning] = useState(false);
   const [savingPlan, setSavingPlan] = useState(false);
+  const [fileProposal, setFileProposal] = useState<{ conversationId: string; proposal: AgentFileProposal } | null>(null);
+  const [proposingFile, setProposingFile] = useState(false);
+  const [creatingFile, setCreatingFile] = useState(false);
+  const [createdFilePath, setCreatedFilePath] = useState<string | null>(null);
+  const [createdFileWorkspaceId, setCreatedFileWorkspaceId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [selectedModel, setSelectedModel] = useState('llama3.2:3b');
@@ -72,6 +80,7 @@ function App() {
   const [pendingAttachment, setPendingAttachment] = useState<FileAttachment | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
+  const [proposalWorkspaceId, setProposalWorkspaceId] = useState<string | null>(null);
   const [workspacePath, setWorkspacePath] = useState('');
   const [workspaceEntries, setWorkspaceEntries] = useState<WorkspaceEntry[]>([]);
   const [openFilePath, setOpenFilePath] = useState<string | null>(null);
@@ -198,11 +207,14 @@ function App() {
   };
 
   const createAgentPlan = async () => {
-    if (!selectedId || planning || generating) return;
+    if (!selectedId || planning || proposingFile || generating) return;
     const goal = messages.filter((message) => message.role === 'user').at(-1)?.content.trim();
     if (!goal) { setError('Send a message about the work you want planned first.'); return; }
     setPlanning(true);
     setAgentPlan(null);
+    setFileProposal(null);
+    setCreatedFilePath(null);
+    setCreatedFileWorkspaceId(null);
     setError(null);
     try {
       const result = await window.cortex.createPlan(selectedId, goal.slice(0, 4000)) as { plan: AgentPlan };
@@ -217,6 +229,65 @@ function App() {
     } finally {
       setPlanning(false);
     }
+  };
+
+  const proposeAgentFile = async () => {
+    if (!selectedId || planning || proposingFile || generating) return;
+    const goal = messages.filter((message) => message.role === 'user').at(-1)?.content.trim();
+    if (!goal) { setError('Send a message about the file you want drafted first.'); return; }
+    setProposingFile(true);
+    setAgentPlan(null);
+    setFileProposal(null);
+    setCreatedFilePath(null);
+    setCreatedFileWorkspaceId(null);
+    setError(null);
+    try {
+      const result = await window.cortex.proposeFile(selectedId, goal.slice(0, 4000)) as { proposal: AgentFileProposal };
+      setFileProposal({ conversationId: selectedId, proposal: result.proposal });
+      setProposalWorkspaceId(workspaceId ?? workspaces[0]?.id ?? null);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : '';
+      setError(code === 'model_unavailable'
+        ? 'This conversation model is no longer installed. Choose an available local model and try again.'
+        : code === 'planning_timeout'
+          ? 'File drafting took too long. Check that Ollama is responsive, then try again.'
+          : 'CORTEX could not draft a file. Check Ollama and retry.');
+    } finally {
+      setProposingFile(false);
+    }
+  };
+
+  const createProposedFile = async () => {
+    if (!fileProposal || creatingFile || createdFilePath) return;
+    const targetWorkspaceId = proposalWorkspaceId ?? workspaces[0]?.id;
+    if (!targetWorkspaceId) {
+      setError('Choose a permitted workspace in Files before creating a proposed file.');
+      return;
+    }
+    setCreatingFile(true);
+    setError(null);
+    try {
+      const result = await window.cortex.createAgentFile(targetWorkspaceId, fileProposal.proposal.path, fileProposal.proposal.content);
+      if (!result.cancelled) {
+        setCreatedFilePath(fileProposal.proposal.path);
+        setCreatedFileWorkspaceId(targetWorkspaceId);
+        setFileMessage(`Created ${fileProposal.proposal.path} after your approval.`);
+      }
+    } catch (error) {
+      setError(error instanceof Error && error.message.includes('nothing was overwritten')
+        ? error.message
+        : 'The proposed file was not created. Check the workspace and review the path.');
+    } finally {
+      setCreatingFile(false);
+    }
+  };
+
+  const openCreatedAgentFile = async () => {
+    if (!createdFilePath || !createdFileWorkspaceId || !canLeaveOpenFile()) return;
+    const parts = createdFilePath.replace(/\\/g, '/').split('/');
+    parts.pop();
+    await loadWorkspaceDirectory(createdFileWorkspaceId, parts.join('/'));
+    setView('files');
   };
 
   const saveAgentPlan = async () => {
@@ -457,19 +528,23 @@ function App() {
           <header className="chat-header">
             <div><p className="eyebrow">{view === 'agent' ? 'LOCAL MODEL · PROPOSE AND REVIEW TASK STEPS' : 'PRIVATE BY DEFAULT · RUNNING ON THIS DEVICE'}</p><h1>{selectedId ? conversations.find((item) => item.id === selectedId)?.title ?? 'Conversation' : view === 'agent' ? 'Plan local work.' : 'Start a conversation'}</h1></div>
             <div className="chat-model-actions">
-              <GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" disabled={!selectedId || !messages.some((message) => message.role === 'user') || generating || planning || !ollama?.running} onClick={() => void createAgentPlan()}>{planning ? 'Planning…' : 'Plan steps'}</GlassButton>
-              <label className="model-picker">LOCAL MODEL<select value={selectedModel} onChange={async (event) => { const model = event.target.value; defaultModelInitialized.current = true; if (selectedId) { try { await window.cortex.selectConversationModel(selectedId, model); } catch { setError('Could not select this model.'); return; } } setSelectedModel(model); }} disabled={!ollama?.models.length || generating || planning}><option value="llama3.2:3b" disabled={!ollama?.models.includes('llama3.2:3b')}>Choose installed model</option>{ollama?.models.filter((model) => /llama/i.test(model)).map((model) => <option key={model} value={model}>{model}</option>)}{ollama?.models.filter((model) => !/llama/i.test(model)).map((model) => <option key={model} value={model}>{model} · local</option>)}</select></label>
+              <div className="agent-buttons">
+                <GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" disabled={!selectedId || !messages.some((message) => message.role === 'user') || generating || planning || proposingFile || !ollama?.running} onClick={() => void createAgentPlan()}>{planning ? 'Planning…' : 'Plan steps'}</GlassButton>
+                <GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" disabled={!selectedId || !messages.some((message) => message.role === 'user') || generating || planning || proposingFile || !ollama?.running} onClick={() => void proposeAgentFile()}>{proposingFile ? 'Drafting…' : 'Draft file'}</GlassButton>
+              </div>
+              <label className="model-picker">LOCAL MODEL<select value={selectedModel} onChange={async (event) => { const model = event.target.value; defaultModelInitialized.current = true; if (selectedId) { try { await window.cortex.selectConversationModel(selectedId, model); } catch { setError('Could not select this model.'); return; } } setSelectedModel(model); }} disabled={!ollama?.models.length || generating || planning || proposingFile}><option value="llama3.2:3b" disabled={!ollama?.models.includes('llama3.2:3b')}>Choose installed model</option>{ollama?.models.filter((model) => /llama/i.test(model)).map((model) => <option key={model} value={model}>{model}</option>)}{ollama?.models.filter((model) => !/llama/i.test(model)).map((model) => <option key={model} value={model}>{model} · local</option>)}</select></label>
             </div>
           </header>
           {backend !== 'checking' && (!ollama?.running || !ollama.models.length) && <div className="setup-note"><b>{backend === 'offline' ? 'Start the CORTEX local backend first.' : !ollama?.running ? ollama?.installed ? 'Ollama is installed but not running.' : 'Ollama was not detected on PATH.' : 'Ollama is running, but no models are installed.'}</b><span>{backend === 'offline' ? 'Run npm run dev from the repository to start the backend and desktop app.' : <>Install or start Ollama, then pull a local model. Recommended for this device: <code>{ollama?.recommendedModel ?? 'llama3.2:3b'}</code> · run <code>ollama pull {ollama?.recommendedModel ?? 'llama3.2:3b'}</code> in your terminal. CORTEX will not download models automatically.</>}</span></div>}
           {error && <div className="chat-error" role="alert">{error}{retryPrompt && <button type="button" onClick={() => void sendContent(retryPrompt, true)}>Retry response</button>}</div>}
           <div className="message-scroll" aria-live="polite">
             {agentPlan && <article className="agent-plan"><div className="agent-plan-heading"><span>PROPOSED PLAN</span><b>Review before acting</b></div><h2>{agentPlan.plan.title}</h2><p>{agentPlan.plan.summary}</p><small className="agent-plan-origin">Conversation: {conversations.find((conversation) => conversation.id === agentPlan.conversationId)?.title ?? 'Saved conversation'}</small><ol>{agentPlan.plan.steps.map((step, index) => <li key={`${index}-${step}`}>{step}</li>)}</ol><div className="agent-plan-actions"><GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" disabled={savingPlan} onClick={() => void saveAgentPlan()}>{savingPlan ? 'Saving…' : 'Track these steps'}</GlassButton><span>Saving adds local task records only. It does not run commands or change files.</span></div></article>}
+            {fileProposal && <article className="agent-file-proposal"><div className="agent-plan-heading"><span>PROPOSED FILE</span><b>Review every field before approval</b></div><small className="agent-plan-origin">Conversation: {conversations.find((conversation) => conversation.id === fileProposal.conversationId)?.title ?? 'Saved conversation'}</small><p className="agent-file-safety">Creating this file requires native approval. Existing files are protected, and the contents will not be executed.</p><label>RELATIVE FILE PATH<input value={fileProposal.proposal.path} onChange={(event) => setFileProposal((current) => current ? { ...current, proposal: { ...current.proposal, path: event.target.value } } : current)} disabled={creatingFile || Boolean(createdFilePath)} /></label><p className="agent-file-rationale">{fileProposal.proposal.rationale}</p><label>PROPOSED CONTENT<textarea value={fileProposal.proposal.content} onChange={(event) => setFileProposal((current) => current ? { ...current, proposal: { ...current.proposal, content: event.target.value } } : current)} spellCheck={false} disabled={creatingFile || Boolean(createdFilePath)} /></label><div className="agent-file-target">{workspaces.length ? <label className="workspace-picker">TARGET WORKSPACE<select value={proposalWorkspaceId ?? workspaces[0]?.id ?? ''} onChange={(event) => setProposalWorkspaceId(event.target.value)}>{workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}</select></label> : <span>No workspace is granted. Open Files to choose one.</span>}<div className="agent-plan-actions"><GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" disabled={creatingFile || Boolean(createdFilePath) || !workspaces.length} onClick={() => void createProposedFile()}>{creatingFile ? 'Waiting for approval…' : createdFilePath ? 'File created' : 'Create file'}</GlassButton>{!workspaces.length && <GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" onClick={() => setView('files')}>Open Files</GlassButton>}<button type="button" className="agent-dismiss" onClick={() => { setFileProposal(null); setProposalWorkspaceId(null); setCreatedFilePath(null); setCreatedFileWorkspaceId(null); }}>Dismiss</button></div></div>{createdFilePath && <div className="agent-file-created" role="status"><p>Created {createdFilePath} after native approval. Existing files are never overwritten.</p><GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" onClick={() => void openCreatedAgentFile()}>Open in Files</GlassButton></div>}</article>}
             {messages.length === 0 && <div className="empty-chat"><span className="empty-orb">C</span><h2>What would you like to think through?</h2><p>Your messages stay in local conversation storage. Responses use the selected Ollama model on this machine.</p></div>}
             {messages.map((message) => <article className={`message ${message.role}`} key={message.id}><span className="message-role">{message.role === 'assistant' ? 'CORTEX' : 'YOU'}</span><p>{message.content}</p>{message.attachments?.map((attachment, index) => <div className="message-attachment" key={`${attachment.name}-${index}`}><span>LOCAL FILE</span><b>{attachment.name}</b></div>)}</article>)}
             {generating && <div className="thinking"><i /><i /><i /> Thinking locally…</div>}
           </div>
-          <div className="composer-area">{pendingAttachment && <div className="pending-attachment"><span>FILE CONTEXT</span><b>{pendingAttachment.name}</b><button type="button" onClick={() => setPendingAttachment(null)}>Remove</button></div>}<form className="composer" onSubmit={(event) => void sendMessage(event)}><textarea aria-label="Message CORTEX" placeholder={ollama?.running ? 'Ask anything…' : 'Start Ollama and install a model to chat'} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} disabled={!ollama?.running || generating || planning} rows={2} />{generating ? <button type="button" className="stop-button" onClick={stopGeneration}>Stop response</button> : <button type="submit" className="send-button" disabled={!draft.trim() || !ollama?.running || planning}>Send <span>↗</span></button>}</form></div>
+          <div className="composer-area">{pendingAttachment && <div className="pending-attachment"><span>FILE CONTEXT</span><b>{pendingAttachment.name}</b><button type="button" onClick={() => setPendingAttachment(null)}>Remove</button></div>}<form className="composer" onSubmit={(event) => void sendMessage(event)}><textarea aria-label="Message CORTEX" placeholder={ollama?.running ? 'Ask anything…' : 'Start Ollama and install a model to chat'} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} disabled={!ollama?.running || generating || planning || proposingFile} rows={2} />{generating ? <button type="button" className="stop-button" onClick={stopGeneration}>Stop response</button> : <button type="submit" className="send-button" disabled={!draft.trim() || !ollama?.running || planning || proposingFile}>Send <span>↗</span></button>}</form></div>
           <p className="chat-footnote">Local inference through Ollama · Attached file text is saved with this conversation</p>
         </section> : view === 'tasks' ? <section className="tasks-view">
           <header className="tasks-header"><div><p className="eyebrow">PERSISTENT LOCAL WORK</p><h1>Task board.</h1></div><GlassButton size="md" material="tinted" className="bg-[#723CD6] text-white" onClick={() => void createTask()}>Create task</GlassButton></header>

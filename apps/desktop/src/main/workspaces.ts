@@ -103,6 +103,27 @@ export class WorkspaceFileService {
     return { size: bytes.byteLength };
   }
 
+  async createFile(id: string, requestedPath: string, content: string): Promise<{ size: number }> {
+    if (content.includes('\0')) throw new Error('Agent file proposals must contain text only');
+    const bytes = Buffer.from(content, 'utf8');
+    if (bytes.byteLength > maxFileBytes) throw new Error('File is larger than the 2 MiB editor limit');
+    const path = await this.resolvePath(id, requestedPath, true);
+    const grant = this.getGrant(id);
+    await appendFile(`${this.grantsFile}.audit.jsonl`, `${JSON.stringify({
+      at: new Date().toISOString(), workspaceId: id, operation: 'create_file_approved',
+      path: relative(grant.root, path).split(sep).join('/'),
+    })}\n`, { mode: 0o600 });
+    try {
+      await writeFile(path, bytes, { flag: 'wx', mode: 0o600 });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+        throw new Error('A file or folder already exists at that path. Choose a new path; nothing was overwritten.');
+      }
+      throw error;
+    }
+    return { size: bytes.byteLength };
+  }
+
   async createFolder(id: string, requestedPath: string): Promise<void> {
     const path = await this.resolvePath(id, requestedPath, true);
     await mkdir(path);

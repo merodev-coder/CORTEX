@@ -99,10 +99,18 @@ footer { min-height: 55px; display: flex; align-items: center; justify-content: 
 .message-role { color: #c69de9; font-size: 10px; font-weight: 750; letter-spacing: .14em; }
 .message p { margin: 6px 0 0; color: #eee7f5; font-size: 13px; line-height: 1.72; white-space: pre-wrap; overflow-wrap: anywhere; }
 .message.user .message-role { color: #edc278; }
+.message-attachment { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 6px 8px; border: 1px solid rgba(237,177,88,.2); border-radius: 8px; background: rgba(16,9,29,.22); }
+.message-attachment span, .pending-attachment > span { color: #edc278; font-size: 9px; font-weight: 750; letter-spacing: .1em; white-space: nowrap; }
+.message-attachment b, .pending-attachment b { min-width: 0; overflow: hidden; color: #ded2ec; font-size: 10px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
 .thinking { display: inline-flex; align-items: center; gap: 5px; color: #ad9dbb; font-size: 10px; }
 .thinking i { width: 4px; height: 4px; border-radius: 50%; background: #bc91f3; animation: thinking 1s ease-in-out infinite alternate; }
 .thinking i:nth-child(2) { animation-delay: .2s; }.thinking i:nth-child(3) { animation-delay: .4s; }
 @keyframes thinking { to { opacity: .35; transform: translateY(-3px); } }
+.composer-area { display: grid; gap: 8px; }
+.pending-attachment { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 7px 10px; border: 1px solid rgba(237,177,88,.22); border-radius: 9px; background: rgba(237,177,88,.045); }
+.pending-attachment b { flex: 1; }
+.pending-attachment button { padding: 3px 6px; border: 0; color: #cbb9d8; background: transparent; font: inherit; font-size: 10px; cursor: pointer; }
+.pending-attachment button:focus-visible { outline: 2px solid #EDB158; outline-offset: 2px; border-radius: 4px; }
 .composer { display: flex; align-items: end; gap: 12px; padding: 11px; border: 1px solid rgba(177,130,237,.42); border-radius: 16px; background: linear-gradient(120deg,rgba(38,23,56,.92),rgba(24,14,37,.94)); box-shadow: 0 11px 32px rgba(53,24,87,.16),inset 0 1px rgba(255,255,255,.05); }
 .composer textarea { flex: 1; min-height: 43px; max-height: 130px; resize: vertical; border: 0; outline: none; color: #FCFFFF; background: transparent; font: inherit; font-size: 12px; line-height: 1.6; }
 .composer textarea::placeholder { color: #9888a7; }
@@ -143,6 +151,7 @@ footer { min-height: 55px; display: flex; align-items: center; justify-content: 
 .file-editor { display: flex; flex-direction: column; }
 .editor-heading { min-height: 42px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 10px 5px 13px; border-bottom: 1px solid rgba(177,130,237,.16); color: #bd9be1; font-size: 10px; }
 .editor-heading span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.editor-actions { display: flex; flex: 0 0 auto; gap: 6px; }
 .editor-heading button { min-height: 29px; color: #fff; background: #723CD6; }
 .file-editor textarea { flex: 1; width: 100%; min-height: 220px; padding: 15px; resize: none; border: 0; outline: none; color: #e7e0ef; background: transparent; font-family: ui-monospace, Consolas, monospace; font-size: 12px; line-height: 1.6; tab-size: 2; font-variant-numeric: slashed-zero; }
 .file-editor textarea:focus-visible { outline: 2px solid #EDB158; outline-offset: -4px; }

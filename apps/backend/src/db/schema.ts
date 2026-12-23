@@ -13,6 +13,7 @@ export const messages = sqliteTable('messages', {
   conversationId: text('conversation_id').notNull().references(() => conversations.id, { onDelete: 'cascade' }),
   role: text('role', { enum: ['system', 'user', 'assistant'] }).notNull(),
   content: text('content').notNull(),
+  attachments: text('attachments'),
   model: text('model'),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
 });

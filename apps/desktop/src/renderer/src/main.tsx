@@ -8,7 +8,8 @@ type OllamaStatus = {
   recommendedModel: string; memoryGiB: number; logicalCpus: number;
 };
 type Conversation = { id: string; title: string; model: string; updatedAt: number };
-type Message = { id: string; role: 'system' | 'user' | 'assistant'; content: string; createdAt: number };
+type FileAttachment = { name: string; content: string };
+type Message = { id: string; role: 'system' | 'user' | 'assistant'; content: string; attachments?: FileAttachment[]; createdAt: number };
 type ConversationEvent = { requestId: string; event: string; data: unknown };
 type Workspace = { id: string; name: string };
 type WorkspaceEntry = { name: string; kind: 'file' | 'directory' | 'symlink' | 'other'; size: number };
@@ -26,7 +27,7 @@ declare global {
       createConversation: (model: string) => Promise<unknown>;
       deleteConversation: (id: string) => Promise<void>;
       selectConversationModel: (id: string, model: string) => Promise<unknown>;
-      streamMessage: (id: string, content: string, requestId: string, retry?: boolean) => void;
+      streamMessage: (id: string, content: string, requestId: string, retry?: boolean, attachments?: FileAttachment[]) => void;
       cancelMessage: (requestId: string) => void;
       onConversationEvent: (callback: (event: { requestId: string; event: string; data: unknown }) => void) => () => void;
       listWorkspaces: () => Promise<Workspace[]>;
@@ -55,6 +56,7 @@ function App() {
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retryPrompt, setRetryPrompt] = useState<string | null>(null);
+  const [pendingAttachment, setPendingAttachment] = useState<FileAttachment | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [workspacePath, setWorkspacePath] = useState('');
@@ -155,7 +157,7 @@ function App() {
     } catch { setError('Could not delete this conversation.'); }
   };
 
-  const sendContent = async (contentInput: string, retry = false) => {
+  const sendContent = async (contentInput: string, retry = false, attachment: FileAttachment | null = null) => {
     const content = contentInput.trim();
     if (!content || generating) return;
     let id = selectedId;
@@ -174,20 +176,34 @@ function App() {
     lastPrompt.current = content;
     setMessages((current) => retry
       ? current.filter((message, index) => !(index === current.length - 1 && message.role === 'assistant'))
-      : [...current, { id: newId(), role: 'user', content, createdAt: Date.now() }]);
-    if (!retry) setDraft('');
+      : [...current, { id: newId(), role: 'user', content, attachments: attachment ? [attachment] : [], createdAt: Date.now() }]);
+    if (!retry) { setDraft(''); setPendingAttachment(null); }
     setGenerating(true);
     setError(null);
-    window.cortex.streamMessage(id, content, requestId, retry);
+    window.cortex.streamMessage(id, content, requestId, retry, attachment ? [attachment] : undefined);
   };
 
   const sendMessage = async (event: React.FormEvent) => {
     event.preventDefault();
-    await sendContent(draft);
+    await sendContent(draft, false, pendingAttachment);
   };
 
   const stopGeneration = () => {
     if (activeRequest.current) window.cortex.cancelMessage(activeRequest.current);
+  };
+
+  const attachOpenFileToChat = () => {
+    if (!openFilePath) return;
+    if (pendingAttachment) {
+      setFileMessage('One file can be attached per message. Remove the current attachment in Chat first.');
+      return;
+    }
+    if (openFileContent.length > 12_000) {
+      setFileMessage('This attachment is over the 12,000 character chat limit.');
+      return;
+    }
+    setPendingAttachment({ name: openFilePath.split('/').at(-1) ?? openFilePath, content: openFileContent });
+    setView('chat');
   };
 
   const canLeaveOpenFile = () => {
@@ -355,9 +371,9 @@ function App() {
           <header className="chat-header"><div><p className="eyebrow">PRIVATE BY DEFAULT · RUNNING ON THIS DEVICE</p><h1>{selectedId ? conversations.find((item) => item.id === selectedId)?.title ?? 'Conversation' : 'Start a conversation'}</h1></div><label className="model-picker">LOCAL MODEL<select value={selectedModel} onChange={async (event) => { const model = event.target.value; if (selectedId) { try { await window.cortex.selectConversationModel(selectedId, model); } catch { setError('Could not select this model.'); return; } } setSelectedModel(model); }} disabled={!ollama?.models.length || generating}><option value="llama3.2:3b" disabled={!ollama?.models.includes('llama3.2:3b')}>Choose installed model</option>{ollama?.models.filter((model) => /llama/i.test(model)).map((model) => <option key={model} value={model}>{model}</option>)}{ollama?.models.filter((model) => !/llama/i.test(model)).map((model) => <option key={model} value={model}>{model} · local</option>)}</select></label></header>
           {backend !== 'checking' && (!ollama?.running || !ollama.models.length) && <div className="setup-note"><b>{backend === 'offline' ? 'Start the CORTEX local backend first.' : !ollama?.running ? ollama?.installed ? 'Ollama is installed but not running.' : 'Ollama was not detected on PATH.' : 'Ollama is running, but no models are installed.'}</b><span>{backend === 'offline' ? 'Run npm run dev from the repository to start the backend and desktop app.' : <>Install or start Ollama, then pull a local model. Recommended for this device: <code>{ollama?.recommendedModel ?? 'llama3.2:3b'}</code> · run <code>ollama pull {ollama?.recommendedModel ?? 'llama3.2:3b'}</code> in your terminal. CORTEX will not download models automatically.</>}</span></div>}
           {error && <div className="chat-error" role="alert">{error}{retryPrompt && <button type="button" onClick={() => void sendContent(retryPrompt, true)}>Retry response</button>}</div>}
-          <div className="message-scroll" aria-live="polite">{messages.length === 0 && <div className="empty-chat"><span className="empty-orb">C</span><h2>What would you like to think through?</h2><p>Your messages stay in local conversation storage. Responses use the selected Ollama model on this machine.</p></div>}{messages.map((message) => <article className={`message ${message.role}`} key={message.id}><span className="message-role">{message.role === 'assistant' ? 'CORTEX' : 'YOU'}</span><p>{message.content}</p></article>)}{generating && <div className="thinking"><i /><i /><i /> Thinking locally…</div>}</div>
-          <form className="composer" onSubmit={(event) => void sendMessage(event)}><textarea aria-label="Message CORTEX" placeholder={ollama?.running ? 'Ask anything…' : 'Start Ollama and install a model to chat'} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} disabled={!ollama?.running || generating} rows={2} />{generating ? <button type="button" className="stop-button" onClick={stopGeneration}>Stop response</button> : <button type="submit" className="send-button" disabled={!draft.trim() || !ollama?.running}>Send <span>↗</span></button>}</form>
-          <p className="chat-footnote">Local inference through Ollama · No prompt is sent to a cloud provider</p>
+          <div className="message-scroll" aria-live="polite">{messages.length === 0 && <div className="empty-chat"><span className="empty-orb">C</span><h2>What would you like to think through?</h2><p>Your messages stay in local conversation storage. Responses use the selected Ollama model on this machine.</p></div>}{messages.map((message) => <article className={`message ${message.role}`} key={message.id}><span className="message-role">{message.role === 'assistant' ? 'CORTEX' : 'YOU'}</span><p>{message.content}</p>{message.attachments?.map((attachment, index) => <div className="message-attachment" key={`${attachment.name}-${index}`}><span>LOCAL FILE</span><b>{attachment.name}</b></div>)}</article>)}{generating && <div className="thinking"><i /><i /><i /> Thinking locally…</div>}</div>
+          <div className="composer-area">{pendingAttachment && <div className="pending-attachment"><span>FILE CONTEXT</span><b>{pendingAttachment.name}</b><button type="button" onClick={() => setPendingAttachment(null)}>Remove</button></div>}<form className="composer" onSubmit={(event) => void sendMessage(event)}><textarea aria-label="Message CORTEX" placeholder={ollama?.running ? 'Ask anything…' : 'Start Ollama and install a model to chat'} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} disabled={!ollama?.running || generating} rows={2} />{generating ? <button type="button" className="stop-button" onClick={stopGeneration}>Stop response</button> : <button type="submit" className="send-button" disabled={!draft.trim() || !ollama?.running}>Send <span>↗</span></button>}</form></div>
+          <p className="chat-footnote">Local inference through Ollama · Attached file text is saved with this conversation</p>
         </section> : view === 'files' ? <section className="files-view">
           <header className="files-header"><div><p className="eyebrow">USER-GRANTED ACCESS · LOCAL FILES</p><h1>Workspace files.</h1></div><GlassButton size="md" material="tinted" className="bg-[#723CD6] text-white" onClick={() => void chooseWorkspace()}>Choose folder</GlassButton></header>
           <div className="files-toolbar">
@@ -370,7 +386,7 @@ function App() {
             <div className="file-breadcrumb"><button onClick={() => void loadWorkspaceDirectory(workspaceId, '')}>{workspaces.find((item) => item.id === workspaceId)?.name ?? 'Workspace'}</button>{workspacePath.split('/').filter(Boolean).map((part, index, parts) => <React.Fragment key={`${part}-${index}`}><span>/</span><button onClick={() => void loadWorkspaceDirectory(workspaceId, parts.slice(0, index + 1).join('/'))}>{part}</button></React.Fragment>)}</div>
             <div className="file-panels">
               <div className="file-list-panel">{fileSearch.trim() ? fileSearchResults.length ? fileSearchResults.map((result) => <button className="file-row" key={result.path} onClick={() => void openRelativeWorkspacePath(result.path, result.kind)}><span>{result.kind === 'directory' ? '▱' : '▤'}</span><b>{result.path}</b><small>{result.kind}</small></button>) : <p className="file-empty-hint">No matching files.</p> : workspaceEntries.map((entry) => <div className="file-row-wrap" key={entry.name}><button className="file-row" disabled={entry.kind === 'symlink' || entry.kind === 'other'} onClick={() => void openWorkspaceItem(entry)}><span>{entry.kind === 'directory' ? '▱' : entry.kind === 'symlink' ? '↗' : '▤'}</span><b>{entry.name}</b><small>{entry.kind === 'file' ? `${Math.max(1, Math.ceil(entry.size / 1024))} KB` : entry.kind}</small></button>{entry.kind !== 'symlink' && entry.kind !== 'other' && <div className="file-row-actions"><button aria-label={`Rename ${entry.name}`} onClick={() => void renameWorkspaceItem(entry)}>Rename</button><button aria-label={`Delete ${entry.name}`} onClick={() => void deleteWorkspaceItem(entry)}>Delete</button></div>}</div>)}</div>
-              <div className="file-editor">{openFilePath ? <><div className="editor-heading"><span>{openFilePath}</span><button type="button" disabled={fileBusy} onClick={() => void saveWorkspaceFile()}>{fileBusy ? 'Saving…' : 'Save file'}</button></div><textarea aria-label={`Edit ${openFilePath}`} value={openFileContent} onChange={(event) => setOpenFileContent(event.target.value)} spellCheck={false} /> </> : <div className="file-empty-hint">Select a text file to open it here. Binary and oversized files are blocked by the editor.</div>}</div>
+              <div className="file-editor">{openFilePath ? <><div className="editor-heading"><span>{openFilePath}</span><div className="editor-actions"><button type="button" onClick={attachOpenFileToChat}>Ask CORTEX</button><button type="button" disabled={fileBusy} onClick={() => void saveWorkspaceFile()}>{fileBusy ? 'Saving…' : 'Save file'}</button></div></div><textarea aria-label={`Edit ${openFilePath}`} value={openFileContent} onChange={(event) => setOpenFileContent(event.target.value)} spellCheck={false} /> </> : <div className="file-empty-hint">Select a text file to open it here. Binary and oversized files are blocked by the editor.</div>}</div>
             </div>
           </div>}
         </section> : <>

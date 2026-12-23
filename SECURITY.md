@@ -8,6 +8,8 @@ Local inference and local data are the default direction. External AI providers 
 
 Users grant access to specific workspace roots through the native desktop folder picker. Electron main persists those grants and validates relative paths for every file operation, rejecting traversal and symlinks. Deletion requires a native confirmation and is recorded in a local JSON Lines audit file. The renderer receives file contents only through the narrow preload API and only for a granted root.
 
+The user can explicitly attach the currently open text file to a chat message. CORTEX stores that attachment with the local conversation and includes it in the selected local model's prompt as untrusted reference data. It does not grant the model general workspace browsing or write access.
+
 ## Commands and tools
 
 Never execute unrestricted model-generated shell text. Expose narrow tools with validated arguments, explicit working directories, bounded output, timeouts, cancellation, and policy checks. High-impact actions require user approval.

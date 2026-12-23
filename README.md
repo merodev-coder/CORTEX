@@ -45,7 +45,9 @@ The Ollama model status and streaming conversation flow are implemented. The liv
 
 ### Scoped local files
 
-Open **Files** in the desktop app and choose a folder to grant CORTEX access. The file browser can list and search that folder, open and save text files up to 2 MiB, create files and folders, rename items, and delete files or folders after a native confirmation. Remove the grant at any time to revoke access. Symlinks and binary files are not opened. These permissions currently apply to the desktop file browser; the AI model cannot read or change workspace files yet.
+Open **Files** in the desktop app and choose a folder to grant CORTEX access. The file browser can list and search that folder, open and save text files up to 2 MiB, create files and folders, rename items, and delete files or folders after a native confirmation. Remove the grant at any time to revoke access. Symlinks and binary files are not opened. The model receives file text only when you explicitly attach the open file to a chat message.
+
+From the file editor, **Ask CORTEX** attaches the open text as reference context to your next chat message. One attachment of up to 12,000 characters is allowed per message. Attachment text is saved with the conversation and sent to the selected local Ollama model; it is not read from other files automatically.
 
 ### Task persistence
 

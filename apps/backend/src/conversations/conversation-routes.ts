@@ -1,11 +1,18 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { ConversationNotFoundError, ConversationService, MessageNotRetryableError, ModelUnavailableError } from './conversation-service.js';
+import { ConversationNotFoundError, ConversationService, MessageNotRetryableError, ModelUnavailableError, type FileAttachment } from './conversation-service.js';
 import { ProviderUnavailableError, type AIProvider } from '../providers/provider.js';
 
 const createBody = z.object({ model: z.string().trim().min(1).max(200).optional() }).strict();
 const modelBody = z.object({ model: z.string().trim().min(1).max(200) }).strict();
-const messageBody = z.object({ content: z.string().trim().min(1).max(16_000), retry: z.boolean().optional() }).strict();
+const attachmentBody = z.object({ name: z.string().trim().min(1).max(255), content: z.string().max(12_000) }).strict();
+const messageBody = z.object({
+  content: z.string().trim().min(1).max(16_000),
+  retry: z.boolean().optional(),
+  attachments: z.array(attachmentBody).max(1).optional(),
+}).strict().superRefine((value, context) => {
+  if (value.retry && value.attachments?.length) context.addIssue({ code: 'custom', path: ['attachments'], message: 'Retry uses the saved attachments' });
+});
 
 function sendEvent(response: NodeJS.WritableStream, event: string, payload: unknown): void {
   response.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
@@ -57,7 +64,7 @@ export async function registerConversationRoutes(app: FastifyInstance, conversat
     try {
       prepared = parsed.data.retry
         ? await conversations.prepareRetry(request.params.id, parsed.data.content)
-        : await conversations.appendUserMessage(request.params.id, parsed.data.content);
+        : await conversations.appendUserMessage(request.params.id, parsed.data.content, (parsed.data.attachments ?? []) as FileAttachment[]);
     }
     catch (error) {
       activeGenerations.delete(conversationId);

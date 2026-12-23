@@ -13,7 +13,13 @@ let cachedApiToken: string | undefined;
 const conversationId = z.string().uuid();
 const createConversationInput = z.object({ model: z.string().trim().min(1).max(200) }).strict();
 const modelInput = z.object({ id: conversationId, model: z.string().trim().min(1).max(200) }).strict();
-const sendInput = z.object({ id: conversationId, content: z.string().trim().min(1).max(16_000), requestId: z.string().uuid(), retry: z.boolean().optional() }).strict();
+const sendInput = z.object({
+  id: conversationId,
+  content: z.string().trim().min(1).max(16_000),
+  requestId: z.string().uuid(),
+  retry: z.boolean().optional(),
+  attachments: z.array(z.object({ name: z.string().trim().min(1).max(255), content: z.string().max(12_000) }).strict()).max(1).optional(),
+}).strict();
 const workspacePathInput = z.object({ id: conversationId, path: z.string().max(2000).default('') }).strict();
 const workspaceFileInput = z.object({ id: conversationId, path: z.string().min(1).max(2000) }).strict();
 const workspaceWriteInput = workspaceFileInput.extend({ content: z.string().max(2_100_000) }).strict();
@@ -96,14 +102,14 @@ function registerBackendHandlers(workspaces: WorkspaceFileService): void {
       event.sender.send('conversation:event', { requestId: '', event: 'error', data: { error: 'invalid_request' } });
       return;
     }
-    const { id, content, requestId, retry } = parsed.data;
+    const { id, content, requestId, retry, attachments } = parsed.data;
     const controller = new AbortController();
     event.sender.once('destroyed', () => controller.abort(new Error('Window closed')));
     streamControllers.set(requestId, controller);
     try {
       const headers = await backendHeaders({ 'content-type': 'application/json' });
       const response = await fetch(`${backendOrigin}/conversations/${id}/messages/stream`, {
-        method: 'POST', headers, body: JSON.stringify({ content, retry }),
+        method: 'POST', headers, body: JSON.stringify({ content, retry, attachments }),
         signal: controller.signal,
       });
       if (!response.ok || !response.body) {

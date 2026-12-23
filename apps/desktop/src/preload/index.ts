@@ -11,7 +11,7 @@ contextBridge.exposeInMainWorld('cortex', {
   createConversation: (model: string) => ipcRenderer.invoke('conversation:create', { model }) as Promise<unknown>,
   deleteConversation: (id: string) => ipcRenderer.invoke('conversation:delete', id) as Promise<void>,
   selectConversationModel: (id: string, model: string) => ipcRenderer.invoke('conversation:model', { id, model }) as Promise<unknown>,
-  streamMessage: (id: string, content: string, requestId: string, retry = false) => ipcRenderer.send('conversation:stream', { id, content, requestId, retry }),
+  streamMessage: (id: string, content: string, requestId: string, retry = false, attachments?: Array<{ name: string; content: string }>) => ipcRenderer.send('conversation:stream', { id, content, requestId, retry, attachments }),
   cancelMessage: (requestId: string) => ipcRenderer.send('conversation:cancel', requestId),
   onConversationEvent: (callback: (event: { requestId: string; event: string; data: unknown }) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, payload: unknown) => {

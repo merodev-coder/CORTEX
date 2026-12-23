@@ -44,7 +44,7 @@ The website and Electron shell now exist as initial foundations. The backend exp
 - The renderer never receives provider secrets and cannot directly execute shell commands or unrestricted filesystem operations.
 - Native folder selection and scoped desktop file operations stay in Electron main; the renderer can address only saved grants and relative paths through validated IPC.
 - IPC and HTTP inputs are validated at entry points. Events have explicit schemas and versioning.
-- The backend binds only to loopback when HTTP is needed; desktop access is authenticated and narrowly scoped.
+- The backend binds only to loopback, requires a user-local bearer token for application routes, and allows only a non-sensitive health check without authentication.
 - AI providers implement a capability-aware interface for request, streaming, and cancellation. Ollama/local inference is a first-class mode.
 - Tool calls pass through policy checks and workspace grants. Model output is untrusted input.
 - SQLite is the source of truth for structured task/conversation state; project files and model assets remain ordinary local files.

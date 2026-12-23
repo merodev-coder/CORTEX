@@ -1,4 +1,5 @@
 import Fastify, { type FastifyInstance } from 'fastify';
+import { timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { registerTaskRoutes } from './tasks/task-routes.js';
 import type { TaskService } from './tasks/task-service.js';
@@ -13,8 +14,23 @@ const healthResponse = z.object({
   version: z.string(),
 });
 
-export function buildApp(options: { tasks?: TaskService; ollama?: AIProvider; conversations?: ConversationService } = {}): FastifyInstance {
+export function buildApp(options: { tasks?: TaskService; ollama?: AIProvider; conversations?: ConversationService; apiToken?: string } = {}): FastifyInstance {
   const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' } });
+
+  const apiToken = options.apiToken;
+  if (!apiToken && process.env.NODE_ENV !== 'test') throw new Error('A desktop API token is required outside the test environment');
+  if (apiToken) {
+    app.addHook('preHandler', async (request, reply) => {
+      if (request.routeOptions.url === '/health') return;
+      const header = request.headers.authorization;
+      const supplied = typeof header === 'string' && header.startsWith('Bearer ') ? header.slice(7) : '';
+      const expectedBytes = Buffer.from(apiToken, 'utf8');
+      const suppliedBytes = Buffer.from(supplied, 'utf8');
+      if (suppliedBytes.byteLength !== expectedBytes.byteLength || !timingSafeEqual(suppliedBytes, expectedBytes)) {
+        return reply.header('www-authenticate', 'Bearer').code(401).send({ error: 'unauthorized' });
+      }
+    });
+  }
 
   app.get('/health', async (_request, reply) => {
     const payload = {

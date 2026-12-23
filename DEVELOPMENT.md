@@ -6,6 +6,8 @@ The current foundation includes a Fastify health endpoint, local SQLite/Drizzle 
 
 Task records persist start and finish times, optional results, and machine-readable failure codes. On startup, tasks that were still running are marked failed with `interrupted_by_restart`; they are not automatically re-executed because their prior side effects may be uncertain. Conversation generation is serialized per conversation so concurrent requests cannot interleave message histories or change the selected model mid-response.
 
+The backend API binds to `127.0.0.1` and requires a random bearer token stored in the operating system's user-local CORTEX data directory. Electron main reads the token for backend requests; it is not exposed to renderer code. The health endpoint remains available without the token so the desktop can report backend availability.
+
 ## Prerequisites
 
 Planned tools include a supported Node.js LTS release, npm, Git, and Windows build tools required by native dependencies. Ollama is optional and only needed to exercise local model integration. Exact versions and setup commands will be recorded once the workspace is initialized.

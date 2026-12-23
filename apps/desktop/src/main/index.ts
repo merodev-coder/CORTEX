@@ -1,10 +1,14 @@
 import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
+import { readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { WorkspaceFileService } from './workspaces.js';
 
 const backendOrigin = 'http://127.0.0.1:4317';
+const backendTokenPath = join(getCortexDataDirectory(), 'desktop-api-token');
 const streamControllers = new Map<string, AbortController>();
+let cachedApiToken: string | undefined;
 
 const conversationId = z.string().uuid();
 const createConversationInput = z.object({ model: z.string().trim().min(1).max(200) }).strict();
@@ -15,8 +19,26 @@ const workspaceFileInput = z.object({ id: conversationId, path: z.string().min(1
 const workspaceWriteInput = workspaceFileInput.extend({ content: z.string().max(2_100_000) }).strict();
 const workspaceMoveInput = workspaceFileInput.extend({ destination: z.string().min(1).max(2000) }).strict();
 
+function getCortexDataDirectory(): string {
+  if (process.platform === 'win32') return join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'CORTEX');
+  if (process.platform === 'darwin') return join(homedir(), 'Library', 'Application Support', 'CORTEX');
+  return join(process.env.XDG_DATA_HOME ?? join(homedir(), '.local', 'share'), 'CORTEX');
+}
+
+async function backendHeaders(initial?: HeadersInit): Promise<Headers> {
+  if (!cachedApiToken) {
+    const token = (await readFile(backendTokenPath, 'utf8')).trim();
+    if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error('Local backend authentication is unavailable');
+    cachedApiToken = token;
+  }
+  const headers = new Headers(initial);
+  headers.set('authorization', `Bearer ${cachedApiToken}`);
+  return headers;
+}
+
 async function backendJson(path: string, init?: RequestInit): Promise<unknown> {
-  const response = await fetch(`${backendOrigin}${path}`, { ...init, signal: AbortSignal.timeout(10_000) });
+  const headers = await backendHeaders(init?.headers);
+  const response = await fetch(`${backendOrigin}${path}`, { ...init, headers, signal: AbortSignal.timeout(10_000) });
   const payload: unknown = response.status === 204 ? null : await response.json();
   if (!response.ok) {
     const record = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {};
@@ -33,7 +55,8 @@ function registerBackendHandlers(workspaces: WorkspaceFileService): void {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 2500);
     try {
-      const response = await fetch(`${backendOrigin}/health`, { signal: controller.signal });
+      const headers = await backendHeaders();
+      const response = await fetch(`${backendOrigin}/health`, { headers, signal: controller.signal });
       if (!response.ok) return { status: 'offline' as const };
       const payload: unknown = await response.json();
       return { status: 'online' as const, payload };
@@ -78,8 +101,9 @@ function registerBackendHandlers(workspaces: WorkspaceFileService): void {
     event.sender.once('destroyed', () => controller.abort(new Error('Window closed')));
     streamControllers.set(requestId, controller);
     try {
+      const headers = await backendHeaders({ 'content-type': 'application/json' });
       const response = await fetch(`${backendOrigin}/conversations/${id}/messages/stream`, {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content, retry }),
+        method: 'POST', headers, body: JSON.stringify({ content, retry }),
         signal: controller.signal,
       });
       if (!response.ok || !response.body) {

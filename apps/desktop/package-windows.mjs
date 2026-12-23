@@ -1,3 +1,4 @@
+import { Data, NtExecutable, NtExecutableResource, Resource } from 'resedit';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -14,6 +15,21 @@ const folder = join(build,'CORTEX');
 const app = join(folder,'resources/app');
 cpSync(resolve(runtime,'..'),folder,{recursive:true,filter:path=>basename(path)!=='default_app.asar'});
 renameSync(join(folder,'electron.exe'),join(folder,'CORTEX.exe'));
+// Update the packaged copy before signing. Leave the installed runtime untouched.
+const executable = join(folder, 'CORTEX.exe');
+const image = NtExecutable.from(readFileSync(executable), { ignoreCert: true });
+const resources = NtExecutableResource.from(image);
+const icons = Data.IconFile.from(readFileSync('out/native/cortex.ico'));
+const groups = resources.entries.filter(entry => entry.type === 14);
+if (!groups.length) throw new Error('Missing Windows icon group');
+for (const { id, lang } of groups) {
+  Resource.IconGroupEntry.replaceIconsForResource(
+    resources.entries, id, lang, icons.icons.map(icon => icon.data)
+  );
+}
+resources.outputResource(image);
+writeFileSync(executable, Buffer.from(image.generate()));
+
 mkdirSync(app,{recursive:true});
 const {version,main} = JSON.parse(readFileSync('package.json','utf8'));
 writeFileSync(join(app,'package.json'),JSON.stringify({name:'CORTEX',version,main,type:'module'}));

@@ -109,7 +109,11 @@ function App() {
       activeRequest.current = null;
       setGenerating(false);
       setRetryPrompt(lastPrompt.current);
-      setError(payload.error === 'model_unavailable' ? 'That model is no longer installed. Choose an available local model.' : 'Local generation failed. Check that Ollama is running, then retry.');
+      setError(payload.error === 'model_unavailable'
+        ? 'That model is no longer installed. Choose an available local model.'
+        : payload.error === 'generation_in_progress'
+          ? 'A response is already running in this conversation. Wait for it to finish or stop it first.'
+          : 'Local generation failed. Check that Ollama is running, then retry.');
     }
   }), [selectedId]);
 

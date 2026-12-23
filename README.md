@@ -47,6 +47,10 @@ The Ollama model status and streaming conversation flow are implemented. The liv
 
 Open **Files** in the desktop app and choose a folder to grant CORTEX access. The file browser can list and search that folder, open and save text files up to 2 MiB, create files and folders, rename items, and delete files or folders after a native confirmation. Remove the grant at any time to revoke access. Symlinks and binary files are not opened. These permissions currently apply to the desktop file browser; the AI model cannot read or change workspace files yet.
 
+### Task persistence
+
+Backend task records store state transitions, timestamps, optional completion results, and failure codes. If the backend closes while a task is running, startup recovery marks it failed as interrupted rather than repeating an action automatically. Conversation streams are limited to one active generation per conversation.
+
 ## Documentation
 
 - [Project brief](PROJECT_BRIEF.md)

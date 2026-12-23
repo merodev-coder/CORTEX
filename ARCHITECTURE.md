@@ -52,4 +52,4 @@ The website and Electron shell now exist as initial foundations. The backend exp
 
 ## Task lifecycle
 
-Plans and task transitions are persisted (`pending`, `running`, `completed`, `failed`, `cancelled`). Retries must distinguish safe idempotent operations from operations that need renewed user confirmation. Startup recovery must not blindly repeat destructive work.
+Plans and task transitions are persisted (`pending`, `running`, `completed`, `failed`, `cancelled`) with bounded results, failure codes, and start/finish timestamps. On backend restart, any task left running is marked failed with `interrupted_by_restart`; the system never blindly repeats an operation that may have changed user data. Retries must distinguish safe idempotent operations from operations that need renewed user confirmation.

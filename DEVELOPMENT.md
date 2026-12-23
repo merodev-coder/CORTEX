@@ -4,6 +4,8 @@
 
 The current foundation includes a Fastify health endpoint, local SQLite/Drizzle migrations, task-state endpoints, a loopback-only Ollama adapter with NDJSON streaming, persisted conversations/messages, a workspace path grant service, a React landing page, and an Electron security shell. The desktop app also provides a scoped file browser: choose a folder, then list, read, edit, create, rename, search, or confirm deletion of items inside that grant. Deletion events are recorded in the app's local data directory. This desktop file browser does not grant the AI model file access or execute model-generated tools. The default local model is `llama3.2:3b`; override it with `OLLAMA_DEFAULT_MODEL`. To use the Ollama routes, run Ollama locally and set `OLLAMA_BASE_URL` only to its loopback HTTP address; the backend rejects remote hosts in offline mode. No model is downloaded by CORTEX.
 
+Task records persist start and finish times, optional results, and machine-readable failure codes. On startup, tasks that were still running are marked failed with `interrupted_by_restart`; they are not automatically re-executed because their prior side effects may be uncertain. Conversation generation is serialized per conversation so concurrent requests cannot interleave message histories or change the selected model mid-response.
+
 ## Prerequisites
 
 Planned tools include a supported Node.js LTS release, npm, Git, and Windows build tools required by native dependencies. Ollama is optional and only needed to exercise local model integration. Exact versions and setup commands will be recorded once the workspace is initialized.

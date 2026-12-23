@@ -13,7 +13,10 @@ let app: ReturnType<typeof buildApp> | undefined;
 try {
   const { client, db } = await openDatabase(databasePath);
   const ollama = new OllamaProvider();
-  app = buildApp({ tasks: new TaskService(db), ollama, conversations: new ConversationService(db, ollama) });
+  const taskService = new TaskService(db);
+  const interruptedTasks = await taskService.recoverInterrupted();
+  app = buildApp({ tasks: taskService, ollama, conversations: new ConversationService(db, ollama) });
+  if (interruptedTasks > 0) app.log.info({ count: interruptedTasks }, 'Marked interrupted tasks as failed during startup recovery');
   app.addHook('onClose', async () => await client.close());
   await app.listen({ host: '127.0.0.1', port });
 } catch (error) {

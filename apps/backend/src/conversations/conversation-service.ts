@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { asc, eq } from 'drizzle-orm';
+import { asc, desc, eq } from 'drizzle-orm';
 import type { CortexDatabase } from '../db/client.js';
 import { conversations, messages } from '../db/schema.js';
 import type { AIProvider, ChatMessage } from '../providers/provider.js';
@@ -22,7 +22,7 @@ export class ConversationService {
   constructor(private readonly db: CortexDatabase, private readonly provider: AIProvider) {}
 
   async list(): Promise<Conversation[]> {
-    return this.db.select().from(conversations).orderBy(asc(conversations.updatedAt));
+    return this.db.select().from(conversations).orderBy(desc(conversations.updatedAt), desc(conversations.createdAt));
   }
 
   async get(id: string): Promise<{ conversation: Conversation; messages: Message[] }> {

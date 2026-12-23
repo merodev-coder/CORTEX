@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import type { CortexDatabase } from '../db/client.js';
 import { tasks } from '../db/schema.js';
 
 export type TaskState = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
 export type TaskRecord = typeof tasks.$inferSelect;
+export interface TaskOutcome { result?: string; errorCode?: string }
 
 const transitions: Record<TaskState, ReadonlySet<TaskState>> = {
   pending: new Set(['running', 'cancelled']),
@@ -38,6 +39,10 @@ export class TaskService {
       conversationId: null,
       description,
       state: 'pending' as const,
+      result: null,
+      errorCode: null,
+      startedAt: null,
+      finishedAt: null,
       createdAt: now,
       updatedAt: now,
     };
@@ -46,21 +51,45 @@ export class TaskService {
   }
 
   async list(): Promise<TaskRecord[]> {
-    return this.db.select().from(tasks).orderBy(tasks.createdAt);
+    return this.db.select().from(tasks).orderBy(desc(tasks.updatedAt), desc(tasks.createdAt));
   }
 
-  async transition(id: string, nextState: TaskState): Promise<TaskRecord> {
+  async get(id: string): Promise<TaskRecord> {
+    const [task] = await this.db.select().from(tasks).where(eq(tasks.id, id)).limit(1);
+    if (!task) throw new TaskNotFoundError(id);
+    return task;
+  }
+
+  async transition(id: string, nextState: TaskState, outcome: TaskOutcome = {}): Promise<TaskRecord> {
     const [current] = await this.db.select().from(tasks).where(eq(tasks.id, id)).limit(1);
     if (!current) throw new TaskNotFoundError(id);
     if (!transitions[current.state].has(nextState)) {
       throw new InvalidTaskTransitionError(current.state, nextState);
     }
 
+    const now = new Date();
+    const terminal = nextState === 'completed' || nextState === 'failed' || nextState === 'cancelled';
     const [updated] = await this.db.update(tasks)
-      .set({ state: nextState, updatedAt: new Date() })
+      .set({
+        state: nextState,
+        updatedAt: now,
+        startedAt: nextState === 'running' ? current.startedAt ?? now : current.startedAt,
+        finishedAt: terminal ? now : null,
+        result: nextState === 'completed' ? outcome.result ?? null : null,
+        errorCode: nextState === 'failed' ? outcome.errorCode ?? 'task_failed' : null,
+      })
       .where(and(eq(tasks.id, id), eq(tasks.state, current.state)))
       .returning();
     if (!updated) throw new InvalidTaskTransitionError(current.state, nextState);
     return updated;
+  }
+
+  async recoverInterrupted(): Promise<number> {
+    const now = new Date();
+    const interrupted = await this.db.update(tasks)
+      .set({ state: 'failed', errorCode: 'interrupted_by_restart', finishedAt: now, updatedAt: now })
+      .where(eq(tasks.state, 'running'))
+      .returning({ id: tasks.id });
+    return interrupted.length;
   }
 }

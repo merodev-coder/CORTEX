@@ -12,6 +12,8 @@ function sendEvent(response: NodeJS.WritableStream, event: string, payload: unkn
 }
 
 export async function registerConversationRoutes(app: FastifyInstance, conversations: ConversationService, provider: AIProvider): Promise<void> {
+  const activeGenerations = new Set<string>();
+
   app.get('/conversations', async () => ({ conversations: await conversations.list() }));
   app.post('/conversations', async (request, reply) => {
     const parsed = createBody.safeParse(request.body ?? {});
@@ -29,12 +31,14 @@ export async function registerConversationRoutes(app: FastifyInstance, conversat
     catch (error) { if (error instanceof ConversationNotFoundError) return reply.code(404).send({ error: 'not_found' }); throw error; }
   });
   app.delete<{ Params: { id: string } }>('/conversations/:id', async (request, reply) => {
+    if (activeGenerations.has(request.params.id)) return reply.code(409).send({ error: 'generation_in_progress' });
     try { await conversations.delete(request.params.id); return reply.code(204).send(); }
     catch (error) { if (error instanceof ConversationNotFoundError) return reply.code(404).send({ error: 'not_found' }); throw error; }
   });
   app.patch<{ Params: { id: string } }>('/conversations/:id/model', async (request, reply) => {
     const parsed = modelBody.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', details: parsed.error.flatten() });
+    if (activeGenerations.has(request.params.id)) return reply.code(409).send({ error: 'generation_in_progress' });
     try { return { conversation: await conversations.selectModel(request.params.id, parsed.data.model) }; }
     catch (error) {
       if (error instanceof ConversationNotFoundError) return reply.code(404).send({ error: 'not_found' });
@@ -46,6 +50,9 @@ export async function registerConversationRoutes(app: FastifyInstance, conversat
   app.post<{ Params: { id: string } }>('/conversations/:id/messages/stream', async (request, reply) => {
     const parsed = messageBody.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', details: parsed.error.flatten() });
+    const conversationId = request.params.id;
+    if (activeGenerations.has(conversationId)) return reply.code(409).send({ error: 'generation_in_progress' });
+    activeGenerations.add(conversationId);
     let prepared;
     try {
       prepared = parsed.data.retry
@@ -53,6 +60,7 @@ export async function registerConversationRoutes(app: FastifyInstance, conversat
         : await conversations.appendUserMessage(request.params.id, parsed.data.content);
     }
     catch (error) {
+      activeGenerations.delete(conversationId);
       if (error instanceof ConversationNotFoundError) return reply.code(404).send({ error: 'not_found' });
       if (error instanceof ModelUnavailableError) return reply.code(409).send({ error: 'model_unavailable', model: error.model });
       if (error instanceof MessageNotRetryableError) return reply.code(409).send({ error: 'message_not_retryable' });
@@ -96,6 +104,7 @@ export async function registerConversationRoutes(app: FastifyInstance, conversat
         });
       }
     } finally {
+      activeGenerations.delete(conversationId);
       if (!reply.raw.destroyed) reply.raw.end();
     }
   });

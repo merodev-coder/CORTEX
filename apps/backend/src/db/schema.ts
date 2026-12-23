@@ -26,6 +26,10 @@ export const tasks = sqliteTable('tasks', {
   state: text('state', { enum: ['pending', 'running', 'completed', 'failed', 'cancelled'] })
     .notNull()
     .default('pending'),
+  result: text('result'),
+  errorCode: text('error_code'),
+  startedAt: integer('started_at', { mode: 'timestamp_ms' }),
+  finishedAt: integer('finished_at', { mode: 'timestamp_ms' }),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
 });

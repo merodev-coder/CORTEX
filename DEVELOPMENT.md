@@ -2,7 +2,7 @@
 
 ## Foundation milestone
 
-The current foundation includes a Fastify health endpoint, local SQLite/Drizzle migrations, task-state endpoints, a workspace path grant service, a React landing page, an Electron security shell, and Vitest coverage for backend behavior.
+The current foundation includes a Fastify health endpoint, local SQLite/Drizzle migrations, task-state endpoints, a loopback-only Ollama adapter, a workspace path grant service, a React landing page, an Electron security shell, and Vitest coverage for backend behavior. To use the Ollama routes, run Ollama locally and set `OLLAMA_BASE_URL` only to its loopback HTTP address; the backend rejects remote hosts in offline mode.
 
 ## Prerequisites
 

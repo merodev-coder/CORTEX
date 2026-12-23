@@ -32,7 +32,7 @@ CORTEX is in its foundation phase. The repository structure, backend, website, a
 
 ## Development
 
-The website, desktop shell, and backend foundation are in place. Provider integrations, voice workflows, desktop model rendering, and agent tools remain under development. Start the local development stack with `npm run dev` after installing dependencies. See [DEVELOPMENT.md](DEVELOPMENT.md) for the workflow and prerequisites.
+The website, desktop shell, and backend foundation are in place. The backend includes an optional local Ollama adapter and API routes; external providers, voice workflows, desktop model rendering, and agent tools remain under development. Start the local development stack with `npm run dev` after installing dependencies. See [DEVELOPMENT.md](DEVELOPMENT.md) for the workflow and prerequisites.
 
 ## Documentation
 

@@ -37,7 +37,7 @@ assets/
 
 This is a target structure, not a claim that these applications or modules already exist.
 
-The website and Electron shell now exist as initial foundations. The backend exposes health and task-state endpoints, and the renderer checks backend health through a narrow preload IPC method. File access, model integration, speech, and agent execution are still future work.
+The website and Electron shell now exist as initial foundations. The backend exposes health, task-state, and local Ollama endpoints; the renderer checks backend health through a narrow preload IPC method. External provider adapters, speech, file operations, and full agent execution are still future work.
 
 ## Boundary rules
 

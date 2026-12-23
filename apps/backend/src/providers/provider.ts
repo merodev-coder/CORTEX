@@ -1,0 +1,26 @@
+export type ChatRole = 'system' | 'user' | 'assistant';
+
+export interface ChatMessage {
+  role: ChatRole;
+  content: string;
+}
+
+export interface AIProvider {
+  readonly id: string;
+  listModels(signal?: AbortSignal): Promise<string[]>;
+  chat(input: { model: string; messages: ChatMessage[]; signal?: AbortSignal }): Promise<string>;
+}
+
+export class ProviderUnavailableError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = 'ProviderUnavailableError';
+  }
+}
+
+export class ProviderResponseError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ProviderResponseError';
+  }
+}

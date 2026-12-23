@@ -2,6 +2,8 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { registerTaskRoutes } from './tasks/task-routes.js';
 import type { TaskService } from './tasks/task-service.js';
+import { registerProviderRoutes } from './providers/provider-routes.js';
+import type { AIProvider } from './providers/provider.js';
 
 const healthResponse = z.object({
   status: z.literal('ok'),
@@ -9,7 +11,7 @@ const healthResponse = z.object({
   version: z.string(),
 });
 
-export function buildApp(options: { tasks?: TaskService } = {}): FastifyInstance {
+export function buildApp(options: { tasks?: TaskService; ollama?: AIProvider } = {}): FastifyInstance {
   const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' } });
 
   app.get('/health', async (_request, reply) => {
@@ -22,6 +24,7 @@ export function buildApp(options: { tasks?: TaskService } = {}): FastifyInstance
   });
 
   if (options.tasks) void registerTaskRoutes(app, options.tasks);
+  if (options.ollama) void registerProviderRoutes(app, options.ollama);
 
   return app;
 }

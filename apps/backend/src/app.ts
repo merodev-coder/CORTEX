@@ -1,5 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { registerTaskRoutes } from './tasks/task-routes.js';
+import type { TaskService } from './tasks/task-service.js';
 
 const healthResponse = z.object({
   status: z.literal('ok'),
@@ -7,7 +9,7 @@ const healthResponse = z.object({
   version: z.string(),
 });
 
-export function buildApp(): FastifyInstance {
+export function buildApp(options: { tasks?: TaskService } = {}): FastifyInstance {
   const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' } });
 
   app.get('/health', async (_request, reply) => {
@@ -18,6 +20,8 @@ export function buildApp(): FastifyInstance {
     };
     return reply.code(200).send(healthResponse.parse(payload));
   });
+
+  if (options.tasks) void registerTaskRoutes(app, options.tasks);
 
   return app;
 }

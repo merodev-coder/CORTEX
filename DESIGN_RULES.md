@@ -22,8 +22,8 @@ These 17 rules apply to every CORTEX website and desktop frontend implementation
 
 ## CORTEX design system
 
-- Royal Purple `#723CD6`, White `#FCFFFF`, Sunglow Gold `#EDB158`.
-- Preserve a consistent purple hue family for shade variations; use gold as a deliberate accent.
+- Midnight Indigo `#16183B`, Ivory `#F6F3E9`, Citron `#DCF64C`.
+- Preserve a consistent indigo hue family for shade variations and use citron as a deliberate accent.
 - Liquid Glass is the primary control language. Use official components and documented composition; do not edit or reimplement files under `components/liquid-glass/`.
 - Maintain readable contrast, visible keyboard focus, responsive layouts, and reduced-motion support. Avoid horizontal overflow.
 - A deploy action must reflect real task state: Deploy, Deploying…, Deployed ✓ only after success.

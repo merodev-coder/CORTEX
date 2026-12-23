@@ -2,7 +2,7 @@
 
 **Your AI. Your Environment. Your Rules.**
 
-CORTEX is a local-first AI desktop companion built to help people work with their own projects, files, and tools. It is designed around voice interaction, a persistent customizable 3D companion, and user-controlled permissions.
+CORTEX is a local-first AI desktop companion built to help people work with their own projects, files, and tools. It is designed around shortcut activation, voice interaction, and user-controlled permissions.
 
 The project has two deliverables:
 
@@ -18,7 +18,7 @@ CORTEX is in its foundation phase. The repository structure, backend, website, a
 - Node.js, TypeScript, Fastify, SQLite, Drizzle ORM, and Zod for the local backend
 - Electron and React for the desktop application
 - React and Liquid Glass components for the website and desktop interface
-- Three.js with GLB/glTF support for the companion
+- GSAP, Canvas and local Inter fonts for the website
 - Vitest for unit and integration tests
 
 ## Engineering priorities
@@ -33,6 +33,10 @@ CORTEX is in its foundation phase. The repository structure, backend, website, a
 ## Development
 
 The website, desktop shell, and backend foundation are in place. The backend includes an optional local Ollama adapter and API routes. The Agent currently supports reviewed plans, create-only workspace file drafts, and approved read-only Git inspections; broader agent execution, external providers, voice workflows, and desktop model rendering remain under development. Start the local development stack with `npm run dev` after installing dependencies. See [DEVELOPMENT.md](DEVELOPMENT.md) for the workflow and prerequisites.
+
+### Website
+
+Use Node 22.18+ and run `npm run dev:website`. For production, run `npm run build:website` then `npm start -w @cortex/website` (loopback port 4173). The website server handles `GET /api/windows` independently of the desktop backend. On a download request it checks the latest public GitHub release for a CORTEX Windows asset and caches the result for five minutes. Before a release exists, visitors get setup instructions. The listening animation is a visual demonstration with no microphone access.
 
 ### Local LLaMA chat
 

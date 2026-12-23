@@ -20,6 +20,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run typecheck:website
+      - run: npm run typecheck:desktop
       - run: npm test
       - run: npm run build:backend
       - run: npm run build:website
+      - run: npm run build:desktop

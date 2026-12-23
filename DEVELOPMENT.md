@@ -2,7 +2,7 @@
 
 ## Foundation milestone
 
-The first implementation milestone establishes repository conventions, workspace/package scripts, strict TypeScript, a Fastify health endpoint, SQLite and Drizzle migrations, and Vitest. Website and desktop work follows as separate applications.
+The current foundation includes a Fastify health endpoint, local SQLite/Drizzle migrations, task-state endpoints, a workspace path grant service, a React landing page, an Electron security shell, and Vitest coverage for backend behavior.
 
 ## Prerequisites
 
@@ -10,7 +10,7 @@ Planned tools include a supported Node.js LTS release, npm, Git, and Windows bui
 
 ## Quality gates
 
-Meaningful changes should include relevant tests and pass formatting/linting, type checks, tests, and production builds for affected applications. Never describe a feature as working without checking it.
+Run `npm run typecheck`, `npm run typecheck:website`, `npm run typecheck:desktop`, `npm test`, `npm run build:backend`, `npm run build:website`, and `npm run build:desktop` for a full local check. Never describe a feature as working without checking it.
 
 ## Git workflow
 

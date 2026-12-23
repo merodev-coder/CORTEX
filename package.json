@@ -3,15 +3,28 @@
   "version": "0.1.0",
   "private": true,
   "description": "Local-first AI desktop companion",
-  "workspaces": ["apps/backend", "apps/website"],
+  "workspaces": [
+    "apps/backend",
+    "apps/website",
+    "apps/desktop"
+  ],
   "scripts": {
     "dev:backend": "npm --workspace @cortex/backend run dev",
     "dev:website": "npm --workspace @cortex/website run dev",
+    "dev:desktop": "npm --workspace @cortex/desktop run dev",
+    "dev": "concurrently -k -n backend,desktop \"npm:dev:backend\" \"npm:dev:desktop\"",
     "build:website": "npm --workspace @cortex/website run build",
+    "build:desktop": "npm --workspace @cortex/desktop run build",
     "build:backend": "npm --workspace @cortex/backend run build",
     "typecheck": "npm --workspace @cortex/backend run typecheck",
     "typecheck:website": "npm --workspace @cortex/website run typecheck",
+    "typecheck:desktop": "npm --workspace @cortex/desktop run typecheck",
     "test": "npm --workspace @cortex/backend test"
   },
-  "engines": { "node": ">=22" }
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
 }

@@ -37,6 +37,8 @@ assets/
 
 This is a target structure, not a claim that these applications or modules already exist.
 
+The website and Electron shell now exist as initial foundations. The backend exposes health and task-state endpoints, and the renderer checks backend health through a narrow preload IPC method. File access, model integration, speech, and agent execution are still future work.
+
 ## Boundary rules
 
 - The renderer never receives provider secrets and cannot directly execute shell commands or unrestricted filesystem operations.

@@ -51,7 +51,7 @@ From the file editor, **Ask CORTEX** attaches the open text as reference context
 
 ### Task persistence
 
-The **Tasks** page lets you create and manually track persistent tasks with state transitions, timestamps, optional completion results, and failure codes. The page does not execute commands or change files. If the backend closes while a task is running, startup recovery marks it failed as interrupted rather than repeating an action automatically. Conversation streams are limited to one active generation per conversation.
+The **Tasks** page lets you create and manually track persistent tasks with state transitions, timestamps, optional completion results, and failure codes. Tasks created from a conversation link back to it. The page does not execute commands or change files. If the backend closes while a task is running, startup recovery marks it failed as interrupted rather than repeating an action automatically. Conversation streams are limited to one active generation per conversation.
 
 ## Documentation
 

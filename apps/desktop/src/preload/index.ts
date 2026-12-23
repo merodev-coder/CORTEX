@@ -8,7 +8,7 @@ contextBridge.exposeInMainWorld('cortex', {
   ollamaStatus: () => ipcRenderer.invoke('provider:ollama-status') as Promise<unknown>,
   listConversations: () => ipcRenderer.invoke('conversation:list') as Promise<unknown>,
   listTasks: () => ipcRenderer.invoke('task:list') as Promise<unknown>,
-  createTask: (description: string) => ipcRenderer.invoke('task:create', { description }) as Promise<unknown>,
+  createTask: (description: string, conversationId?: string | null) => ipcRenderer.invoke('task:create', { description, conversationId }) as Promise<unknown>,
   transitionTask: (id: string, state: 'running' | 'completed' | 'failed' | 'cancelled', outcome?: { result?: string; errorCode?: string }) => ipcRenderer.invoke('task:transition', { id, state, ...outcome }) as Promise<unknown>,
   getConversation: (id: string) => ipcRenderer.invoke('conversation:get', id) as Promise<unknown>,
   createConversation: (model: string) => ipcRenderer.invoke('conversation:create', { model }) as Promise<unknown>,

@@ -13,7 +13,7 @@ let cachedApiToken: string | undefined;
 const conversationId = z.string().uuid();
 const createConversationInput = z.object({ model: z.string().trim().min(1).max(200) }).strict();
 const modelInput = z.object({ id: conversationId, model: z.string().trim().min(1).max(200) }).strict();
-const taskCreateInput = z.object({ description: z.string().trim().min(1).max(4000) }).strict();
+const taskCreateInput = z.object({ description: z.string().trim().min(1).max(4000), conversationId: conversationId.nullable().optional() }).strict();
 const taskTransitionInput = z.object({
   id: conversationId,
   state: z.enum(['running', 'completed', 'failed', 'cancelled']),

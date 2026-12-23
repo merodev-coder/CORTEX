@@ -1,8 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { InvalidTaskTransitionError, TaskNotFoundError, TaskService } from './task-service.js';
+import { InvalidTaskTransitionError, TaskConversationNotFoundError, TaskNotFoundError, TaskService } from './task-service.js';
 
-const createTaskBody = z.object({ description: z.string().trim().min(1).max(4000) }).strict();
+const createTaskBody = z.object({
+  description: z.string().trim().min(1).max(4000),
+  conversationId: z.string().uuid().nullable().optional(),
+}).strict();
 const stateBody = z.object({
   state: z.enum(['running', 'completed', 'failed', 'cancelled']),
   result: z.string().max(16_000).optional(),
@@ -26,8 +29,13 @@ export async function registerTaskRoutes(app: FastifyInstance, tasks: TaskServic
   app.post('/tasks', async (request, reply) => {
     const parsed = createTaskBody.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', details: parsed.error.flatten() });
-    const task = await tasks.create(parsed.data.description);
-    return reply.code(201).send({ task });
+    try {
+      const task = await tasks.create(parsed.data.description, parsed.data.conversationId ?? null);
+      return reply.code(201).send({ task });
+    } catch (error) {
+      if (error instanceof TaskConversationNotFoundError) return reply.code(404).send({ error: 'conversation_not_found' });
+      throw error;
+    }
   });
 
   app.patch<{ Params: { id: string } }>('/tasks/:id/state', async (request, reply) => {

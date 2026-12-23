@@ -135,6 +135,8 @@ footer { min-height: 55px; display: flex; align-items: center; justify-content: 
 .task-state.failed { border-color: rgba(244,121,121,.3); color: #ffc0c0; background: rgba(180,46,72,.1); }
 .task-state.cancelled { color: #b0a6b9; background: rgba(255,255,255,.04); }
 .task-card h2 { margin-top: 11px; font-size: 15px; line-height: 1.5; letter-spacing: -.015em; }
+.task-conversation-link { margin-top: 8px; padding: 0; border: 0; color: #c8a0ef; background: transparent; font: inherit; font-size: 10px; cursor: pointer; }
+.task-conversation-link:hover { color: #FCFFFF; }
 .task-result, .task-failure { margin: 8px 0 0; color: #b8a9c7; font-size: 11px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .task-failure code { color: #f0c2c2; font-family: ui-monospace, Consolas, monospace; font-variant-numeric: slashed-zero; }
 .task-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }

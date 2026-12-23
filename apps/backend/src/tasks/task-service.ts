@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq } from 'drizzle-orm';
 import type { CortexDatabase } from '../db/client.js';
-import { tasks } from '../db/schema.js';
+import { conversations, tasks } from '../db/schema.js';
 
 export type TaskState = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
 export type TaskRecord = typeof tasks.$inferSelect;
@@ -22,6 +22,13 @@ export class TaskNotFoundError extends Error {
   }
 }
 
+export class TaskConversationNotFoundError extends Error {
+  constructor() {
+    super('Task conversation was not found');
+    this.name = 'TaskConversationNotFoundError';
+  }
+}
+
 export class InvalidTaskTransitionError extends Error {
   constructor(from: TaskState, to: TaskState) {
     super(`Cannot transition a task from ${from} to ${to}`);
@@ -32,11 +39,15 @@ export class InvalidTaskTransitionError extends Error {
 export class TaskService {
   constructor(private readonly db: CortexDatabase) {}
 
-  async create(description: string): Promise<TaskRecord> {
+  async create(description: string, conversationId: string | null = null): Promise<TaskRecord> {
+    if (conversationId) {
+      const [conversation] = await this.db.select({ id: conversations.id }).from(conversations).where(eq(conversations.id, conversationId)).limit(1);
+      if (!conversation) throw new TaskConversationNotFoundError();
+    }
     const now = new Date();
     const task = {
       id: randomUUID(),
-      conversationId: null,
+      conversationId,
       description,
       state: 'pending' as const,
       result: null,

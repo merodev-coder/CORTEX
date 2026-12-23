@@ -11,7 +11,7 @@ type Conversation = { id: string; title: string; model: string; updatedAt: numbe
 type FileAttachment = { name: string; content: string };
 type Message = { id: string; role: 'system' | 'user' | 'assistant'; content: string; attachments?: FileAttachment[]; createdAt: number };
 type TaskState = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
-type Task = { id: string; description: string; state: TaskState; result: string | null; errorCode: string | null; startedAt: string | null; finishedAt: string | null; createdAt: string; updatedAt: string };
+type Task = { id: string; conversationId: string | null; description: string; state: TaskState; result: string | null; errorCode: string | null; startedAt: string | null; finishedAt: string | null; createdAt: string; updatedAt: string };
 type ConversationEvent = { requestId: string; event: string; data: unknown };
 type Workspace = { id: string; name: string };
 type WorkspaceEntry = { name: string; kind: 'file' | 'directory' | 'symlink' | 'other'; size: number };
@@ -26,7 +26,7 @@ declare global {
       ollamaStatus: () => Promise<unknown>;
       listConversations: () => Promise<unknown>;
       listTasks: () => Promise<unknown>;
-      createTask: (description: string) => Promise<unknown>;
+      createTask: (description: string, conversationId?: string | null) => Promise<unknown>;
       transitionTask: (id: string, state: Exclude<TaskState, 'pending'>, outcome?: { result?: string; errorCode?: string }) => Promise<unknown>;
       getConversation: (id: string) => Promise<unknown>;
       createConversation: (model: string) => Promise<unknown>;
@@ -172,7 +172,7 @@ function App() {
     const description = window.prompt('What should this task track?');
     if (!description?.trim()) return;
     try {
-      const result = await window.cortex.createTask(description.trim()) as { task: Task };
+      const result = await window.cortex.createTask(description.trim(), selectedId) as { task: Task };
       setTasks((current) => [result.task, ...current]);
       setTaskError(null);
       setView('tasks');
@@ -411,6 +411,7 @@ function App() {
           {tasks.length ? <div className="task-list">{tasks.map((task) => <article className="task-card" key={task.id}>
             <div className="task-card-meta"><span className={`task-state ${task.state}`}>{task.state}</span><time dateTime={task.updatedAt}>Updated {new Date(task.updatedAt).toLocaleString()}</time></div>
             <h2>{task.description}</h2>
+            {task.conversationId && <button type="button" className="task-conversation-link" onClick={() => void openConversation(task.conversationId!)}>Open linked conversation</button>}
             {task.result && <p className="task-result">{task.result}</p>}
             {task.errorCode && <p className="task-failure">Failure code: <code>{task.errorCode}</code></p>}
             {task.state === 'failed' && task.errorCode === 'interrupted_by_restart' && <p className="task-result">The backend restarted while this task was running. Review its prior effects before creating a follow-up task.</p>}

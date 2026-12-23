@@ -1,0 +1,23 @@
+name: Local Llama integration
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --workspace @cortex/backend
+      - run: npm run build:backend
+      - name: Start loopback Ollama and pull the default Llama model
+        run: |
+          docker run -d --name ollama -p 127.0.0.1:11434:11434 ollama/ollama:latest
+          curl --retry 12 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:11434/api/tags
+          docker exec ollama ollama pull llama3.2:3b 2>pull.log || { tail -c 500 pull.log; exit 1; }
+      - run: node apps/backend/live-llama.mjs

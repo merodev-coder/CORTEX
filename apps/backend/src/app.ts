@@ -46,7 +46,7 @@ export function buildApp(options: { tasks?: TaskService; ollama?: AIProvider; co
   if (options.tasks) void registerTaskRoutes(app, options.tasks);
   if (options.ollama) void registerProviderRoutes(app, options.ollama);
   if (options.ollama && options.conversations) void registerConversationRoutes(app, options.conversations, options.ollama);
-  if (options.planner) void registerAgentRoutes(app, options.planner);
+  if (options.planner) void registerAgentRoutes(app, options.planner, options.tasks);
 
   return app;
 }

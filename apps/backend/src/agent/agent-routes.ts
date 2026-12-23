@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ConversationNotFoundError, ModelUnavailableError } from '../conversations/conversation-service.js';
 import { ProviderResponseError, ProviderUnavailableError } from '../providers/provider.js';
 import { AgentPlanner, InvalidAgentResponseError } from './agent-planner.js';
+import { TaskService, TaskNotFoundError, InvalidTaskTransitionError } from '../tasks/task-service.js';
 
 const planBody = z.object({ goal: z.string().trim().min(3).max(4000) }).strict();
 
@@ -32,7 +33,39 @@ function handleAgentError(error: unknown, controller: AbortController, timeout: 
   throw error;
 }
 
-export async function registerAgentRoutes(app: FastifyInstance, planner: AgentPlanner): Promise<void> {
+export async function registerAgentRoutes(app: FastifyInstance, planner: AgentPlanner, tasks?: TaskService): Promise<void> {
+  const draftBody = z.object({ previousId: z.string().uuid().nullable() }).strict();
+  if (tasks) app.post<{ Params: { id: string } }>('/tasks/:id/draft', async (request, reply) => {
+    const body = draftBody.safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+    const { controller, timeout, signal } = requestSignal(request, reply);
+    const { id } = request.params;
+    let claimed = false;
+    try {
+      const task = await tasks.get(id);
+      const previous = body.data.previousId ? await tasks.get(body.data.previousId) : null;
+      if (!task.conversationId || (previous && (previous.conversationId !== task.conversationId || previous.state !== 'completed'))) {
+        return reply.code(409).send({ error: 'invalid_context' });
+      }
+      await tasks.transition(id, 'running');
+      claimed = true;
+      const result = await planner.draftStep(task.conversationId, task.description, previous?.result ?? '', signal);
+      signal.throwIfAborted();
+      return { task: await tasks.transition(id, 'completed', { result }) };
+    } catch (error) {
+      if (error instanceof TaskNotFoundError) return reply.code(404).send({ error: 'not_found' });
+      if (error instanceof InvalidTaskTransitionError) return reply.code(409).send({ error: 'task_state_changed' });
+      if (claimed) {
+        try {
+          await tasks.transition(id, controller.signal.aborted ? 'cancelled' : 'failed',
+            { errorCode: timeout.aborted ? 'draft_timeout' : 'draft_failed' });
+        } catch (failure) {
+          if (!(failure instanceof InvalidTaskTransitionError)) throw failure;
+        }
+      }
+      return handleAgentError(error, controller, timeout, signal, reply);
+    }
+  });
   app.post<{ Params: { id: string } }>('/conversations/:id/plan', async (request, reply) => {
     const parsed = planBody.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', details: parsed.error.flatten() });

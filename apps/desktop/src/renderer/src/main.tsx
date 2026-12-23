@@ -78,18 +78,29 @@ function App() {
   const savedFile = React.useRef<{ path: string | null; content: string }>({ path: null, content: '' });
   const lastPrompt = React.useRef<string | null>(null);
   const activeRequest = React.useRef<string | null>(null);
+  const defaultModelInitialized = React.useRef(false);
 
   const refresh = async () => {
     const [health, status] = await Promise.all([window.cortex.backendHealth(), window.cortex.ollamaStatus().catch(() => null)]);
     setBackend(health.status);
     if (health.status === 'online') {
-      setOllama(status as OllamaStatus | null);
+      const localStatus = status as OllamaStatus | null;
+      setOllama(localStatus);
+      if (!defaultModelInitialized.current && localStatus?.running && localStatus.models.length) {
+        const preferred = localStatus.models.includes(localStatus.defaultModel)
+          ? localStatus.defaultModel
+          : localStatus.models.find((model) => /llama/i.test(model)) ?? localStatus.models[0];
+        if (preferred) setSelectedModel(preferred);
+        defaultModelInitialized.current = true;
+      }
       const [conversationResult, taskResult] = await Promise.all([
         window.cortex.listConversations().catch(() => ({ conversations: [] })) as Promise<{ conversations?: Conversation[] }>,
         window.cortex.listTasks().catch(() => ({ tasks: [] })) as Promise<{ tasks?: Task[] }>,
       ]);
       setConversations(conversationResult.conversations ?? []);
       setTasks(taskResult.tasks ?? []);
+    } else {
+      setOllama(null);
     }
   };
 
@@ -134,6 +145,7 @@ function App() {
     if (generating) return;
     try {
       const result = await window.cortex.getConversation(id) as { conversation: Conversation; messages: Message[] };
+      defaultModelInitialized.current = true;
       setSelectedId(id);
       setSelectedModel(result.conversation.model);
       setMessages(result.messages);
@@ -398,7 +410,7 @@ function App() {
       <main className="dashboard" id="home">
         <header className="windowbar"><span>{view === 'chat' ? 'Local conversation' : view === 'tasks' ? 'Task board' : view === 'files' ? 'Permitted files' : 'Personal workspace'}</span><div className="window-actions"><span className="privacy"><i className={ollama?.running ? 'online' : ''} /> {ollama?.running ? 'Ollama · local only' : 'Local-first runtime'}</span><GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" onClick={() => void window.cortex.openProject()}>Project ↗</GlassButton></div></header>
         {view === 'chat' ? <section className="chat-view">
-          <header className="chat-header"><div><p className="eyebrow">PRIVATE BY DEFAULT · RUNNING ON THIS DEVICE</p><h1>{selectedId ? conversations.find((item) => item.id === selectedId)?.title ?? 'Conversation' : 'Start a conversation'}</h1></div><label className="model-picker">LOCAL MODEL<select value={selectedModel} onChange={async (event) => { const model = event.target.value; if (selectedId) { try { await window.cortex.selectConversationModel(selectedId, model); } catch { setError('Could not select this model.'); return; } } setSelectedModel(model); }} disabled={!ollama?.models.length || generating}><option value="llama3.2:3b" disabled={!ollama?.models.includes('llama3.2:3b')}>Choose installed model</option>{ollama?.models.filter((model) => /llama/i.test(model)).map((model) => <option key={model} value={model}>{model}</option>)}{ollama?.models.filter((model) => !/llama/i.test(model)).map((model) => <option key={model} value={model}>{model} · local</option>)}</select></label></header>
+          <header className="chat-header"><div><p className="eyebrow">PRIVATE BY DEFAULT · RUNNING ON THIS DEVICE</p><h1>{selectedId ? conversations.find((item) => item.id === selectedId)?.title ?? 'Conversation' : 'Start a conversation'}</h1></div><label className="model-picker">LOCAL MODEL<select value={selectedModel} onChange={async (event) => { const model = event.target.value; defaultModelInitialized.current = true; if (selectedId) { try { await window.cortex.selectConversationModel(selectedId, model); } catch { setError('Could not select this model.'); return; } } setSelectedModel(model); }} disabled={!ollama?.models.length || generating}><option value="llama3.2:3b" disabled={!ollama?.models.includes('llama3.2:3b')}>Choose installed model</option>{ollama?.models.filter((model) => /llama/i.test(model)).map((model) => <option key={model} value={model}>{model}</option>)}{ollama?.models.filter((model) => !/llama/i.test(model)).map((model) => <option key={model} value={model}>{model} · local</option>)}</select></label></header>
           {backend !== 'checking' && (!ollama?.running || !ollama.models.length) && <div className="setup-note"><b>{backend === 'offline' ? 'Start the CORTEX local backend first.' : !ollama?.running ? ollama?.installed ? 'Ollama is installed but not running.' : 'Ollama was not detected on PATH.' : 'Ollama is running, but no models are installed.'}</b><span>{backend === 'offline' ? 'Run npm run dev from the repository to start the backend and desktop app.' : <>Install or start Ollama, then pull a local model. Recommended for this device: <code>{ollama?.recommendedModel ?? 'llama3.2:3b'}</code> · run <code>ollama pull {ollama?.recommendedModel ?? 'llama3.2:3b'}</code> in your terminal. CORTEX will not download models automatically.</>}</span></div>}
           {error && <div className="chat-error" role="alert">{error}{retryPrompt && <button type="button" onClick={() => void sendContent(retryPrompt, true)}>Retry response</button>}</div>}
           <div className="message-scroll" aria-live="polite">{messages.length === 0 && <div className="empty-chat"><span className="empty-orb">C</span><h2>What would you like to think through?</h2><p>Your messages stay in local conversation storage. Responses use the selected Ollama model on this machine.</p></div>}{messages.map((message) => <article className={`message ${message.role}`} key={message.id}><span className="message-role">{message.role === 'assistant' ? 'CORTEX' : 'YOU'}</span><p>{message.content}</p>{message.attachments?.map((attachment, index) => <div className="message-attachment" key={`${attachment.name}-${index}`}><span>LOCAL FILE</span><b>{attachment.name}</b></div>)}</article>)}{generating && <div className="thinking"><i /><i /><i /> Thinking locally…</div>}</div>

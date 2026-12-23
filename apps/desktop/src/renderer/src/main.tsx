@@ -38,8 +38,9 @@ declare global {
       listTasks: () => Promise<unknown>;
       createTask: (description: string, conversationId?: string | null) => Promise<unknown>;
       createTasks: (descriptions: string[], conversationId?: string | null) => Promise<unknown>;
-      createPlan: (id: string, goal: string) => Promise<unknown>;
-      proposeFile: (id: string, goal: string) => Promise<unknown>;
+      createPlan: (id: string, goal: string, requestId: string) => Promise<unknown>;
+      proposeFile: (id: string, goal: string, requestId: string) => Promise<unknown>;
+      cancelAgentOperation: (requestId: string) => Promise<{ cancelled: boolean }>;
       createAgentFile: (id: string, path: string, content: string) => Promise<{ cancelled: boolean; size?: number }>;
       runWorkspaceInspection: (id: string, command: WorkspaceInspectionId) => Promise<{ cancelled: boolean; result?: WorkspaceInspection }>;
       transitionTask: (id: string, state: Exclude<TaskState, 'pending'>, outcome?: { result?: string; errorCode?: string }) => Promise<unknown>;
@@ -73,6 +74,7 @@ function App() {
   const [taskError, setTaskError] = useState<string | null>(null);
   const [agentPlan, setAgentPlan] = useState<{ conversationId: string; plan: AgentPlan } | null>(null);
   const [planning, setPlanning] = useState(false);
+  const [agentCancelling, setAgentCancelling] = useState(false);
   const [savingPlan, setSavingPlan] = useState(false);
   const [fileProposal, setFileProposal] = useState<{ conversationId: string; proposal: AgentFileProposal } | null>(null);
   const [proposingFile, setProposingFile] = useState(false);
@@ -104,6 +106,7 @@ function App() {
   const searchSequence = React.useRef(0);
   const savedFile = React.useRef<{ path: string | null; content: string }>({ path: null, content: '' });
   const lastPrompt = React.useRef<string | null>(null);
+  const activeAgentOperation = React.useRef<{ requestId: string; cancelled: boolean } | null>(null);
   const activeRequest = React.useRef<string | null>(null);
   const defaultModelInitialized = React.useRef(false);
 
@@ -222,16 +225,20 @@ function App() {
     if (!selectedId || planning || proposingFile || generating) return;
     const goal = messages.filter((message) => message.role === 'user').at(-1)?.content.trim();
     if (!goal) { setError('Send a message about the work you want planned first.'); return; }
+    const operation = { requestId: newId(), cancelled: false };
+    activeAgentOperation.current = operation;
     setPlanning(true);
+    setAgentCancelling(false);
     setAgentPlan(null);
     setFileProposal(null);
     setCreatedFilePath(null);
     setCreatedFileWorkspaceId(null);
     setError(null);
     try {
-      const result = await window.cortex.createPlan(selectedId, goal.slice(0, 4000)) as { plan: AgentPlan };
+      const result = await window.cortex.createPlan(selectedId, goal.slice(0, 4000), operation.requestId) as { plan: AgentPlan };
       setAgentPlan({ conversationId: selectedId, plan: result.plan });
     } catch (error) {
+      if (operation.cancelled) return;
       const code = error instanceof Error ? error.message : '';
       setError(code === 'model_unavailable'
         ? 'This conversation model is no longer installed. Choose an available local model and try again.'
@@ -239,7 +246,9 @@ function App() {
           ? 'Planning took too long. Check that Ollama is responsive, then try again.'
           : 'CORTEX could not create a plan. Check Ollama and retry.');
     } finally {
+      if (activeAgentOperation.current === operation) activeAgentOperation.current = null;
       setPlanning(false);
+      setAgentCancelling(false);
     }
   };
 
@@ -247,17 +256,21 @@ function App() {
     if (!selectedId || planning || proposingFile || generating) return;
     const goal = messages.filter((message) => message.role === 'user').at(-1)?.content.trim();
     if (!goal) { setError('Send a message about the file you want drafted first.'); return; }
+    const operation = { requestId: newId(), cancelled: false };
+    activeAgentOperation.current = operation;
     setProposingFile(true);
+    setAgentCancelling(false);
     setAgentPlan(null);
     setFileProposal(null);
     setCreatedFilePath(null);
     setCreatedFileWorkspaceId(null);
     setError(null);
     try {
-      const result = await window.cortex.proposeFile(selectedId, goal.slice(0, 4000)) as { proposal: AgentFileProposal };
+      const result = await window.cortex.proposeFile(selectedId, goal.slice(0, 4000), operation.requestId) as { proposal: AgentFileProposal };
       setFileProposal({ conversationId: selectedId, proposal: result.proposal });
       setProposalWorkspaceId(workspaceId ?? workspaces[0]?.id ?? null);
     } catch (error) {
+      if (operation.cancelled) return;
       const code = error instanceof Error ? error.message : '';
       setError(code === 'model_unavailable'
         ? 'This conversation model is no longer installed. Choose an available local model and try again.'
@@ -265,8 +278,29 @@ function App() {
           ? 'File drafting took too long. Check that Ollama is responsive, then try again.'
           : 'CORTEX could not draft a file. Check Ollama and retry.');
     } finally {
+      if (activeAgentOperation.current === operation) activeAgentOperation.current = null;
       setProposingFile(false);
+      setAgentCancelling(false);
     }
+  };
+
+  const cancelCurrentAgentOperation = () => {
+    const operation = activeAgentOperation.current;
+    if (!operation || operation.cancelled) return;
+    operation.cancelled = true;
+    setAgentCancelling(true);
+    setError(null);
+    void window.cortex.cancelAgentOperation(operation.requestId).then(({ cancelled }) => {
+      if (cancelled || activeAgentOperation.current !== operation) return;
+      operation.cancelled = false;
+      setAgentCancelling(false);
+      setError('That request already finished. Review its result before starting another.');
+    }).catch(() => {
+      if (activeAgentOperation.current !== operation) return;
+      operation.cancelled = false;
+      setAgentCancelling(false);
+      setError('CORTEX could not cancel that request. It may still finish normally.');
+    });
   };
 
   const createProposedFile = async () => {
@@ -610,8 +644,8 @@ function App() {
             <div><p className="eyebrow">{view === 'agent' ? 'LOCAL MODEL · PROPOSE AND REVIEW TASK STEPS' : 'PRIVATE BY DEFAULT · RUNNING ON THIS DEVICE'}</p><h1>{selectedId ? conversations.find((item) => item.id === selectedId)?.title ?? 'Conversation' : view === 'agent' ? 'Plan local work.' : 'Start a conversation'}</h1></div>
             <div className="chat-model-actions">
               <div className="agent-buttons">
-                <GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" disabled={!selectedId || !messages.some((message) => message.role === 'user') || generating || planning || proposingFile || !ollama?.running} onClick={() => void createAgentPlan()}>{planning ? 'Planning…' : 'Plan steps'}</GlassButton>
-                <GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" disabled={!selectedId || !messages.some((message) => message.role === 'user') || generating || planning || proposingFile || !ollama?.running} onClick={() => void proposeAgentFile()}>{proposingFile ? 'Drafting…' : 'Draft file'}</GlassButton>
+                <GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" disabled={!selectedId || !messages.some((message) => message.role === 'user') || generating || proposingFile || (planning && agentCancelling) || !ollama?.running} onClick={() => planning ? cancelCurrentAgentOperation() : void createAgentPlan()}>{planning ? agentCancelling ? 'Cancelling…' : 'Cancel plan' : 'Plan steps'}</GlassButton>
+                <GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" disabled={!selectedId || !messages.some((message) => message.role === 'user') || generating || planning || (proposingFile && agentCancelling) || !ollama?.running} onClick={() => proposingFile ? cancelCurrentAgentOperation() : void proposeAgentFile()}>{proposingFile ? agentCancelling ? 'Cancelling…' : 'Cancel draft' : 'Draft file'}</GlassButton>
               </div>
               <label className="model-picker">LOCAL MODEL<select value={selectedModel} onChange={async (event) => { const model = event.target.value; defaultModelInitialized.current = true; if (selectedId) { try { await window.cortex.selectConversationModel(selectedId, model); } catch { setError('Could not select this model.'); return; } } setSelectedModel(model); }} disabled={!ollama?.models.length || generating || planning || proposingFile}><option value="llama3.2:3b" disabled={!ollama?.models.includes('llama3.2:3b')}>Choose installed model</option>{ollama?.models.filter((model) => /llama/i.test(model)).map((model) => <option key={model} value={model}>{model}</option>)}{ollama?.models.filter((model) => !/llama/i.test(model)).map((model) => <option key={model} value={model}>{model} · local</option>)}</select></label>
             </div>

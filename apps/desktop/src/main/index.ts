@@ -9,6 +9,7 @@ import { WorkspaceInspectionService, workspaceInspectionCommands } from './works
 const backendOrigin = 'http://127.0.0.1:4317';
 const backendTokenPath = join(getCortexDataDirectory(), 'desktop-api-token');
 const streamControllers = new Map<string, AbortController>();
+const agentOperationControllers = new Map<string, AbortController>();
 let cachedApiToken: string | undefined;
 
 const conversationId = z.string().uuid();
@@ -17,6 +18,8 @@ const modelInput = z.object({ id: conversationId, model: z.string().trim().min(1
 const taskCreateInput = z.object({ description: z.string().trim().min(1).max(4000), conversationId: conversationId.nullable().optional() }).strict();
 const taskBatchInput = z.object({ descriptions: z.array(z.string().trim().min(1).max(4000)).min(1).max(12), conversationId: conversationId.nullable().optional() }).strict();
 const agentPlanInput = z.object({ id: conversationId, goal: z.string().trim().min(3).max(4000) }).strict();
+const agentOperationInput = agentPlanInput.extend({ requestId: conversationId }).strict();
+const agentCancelInput = z.object({ requestId: conversationId }).strict();
 const agentFilePath = z.string().trim().min(1).max(2000).refine((path) => {
   if (path.startsWith('/') || path.startsWith('\\') || /^[A-Za-z]:/.test(path)) return false;
   return path.split(/[\\/]/).every((segment) => segment.length > 0 && segment !== '.' && segment !== '..'
@@ -69,7 +72,9 @@ async function backendHeaders(initial?: HeadersInit): Promise<Headers> {
 
 async function backendJson(path: string, init?: RequestInit, timeoutMs = 10_000): Promise<unknown> {
   const headers = await backendHeaders(init?.headers);
-  const response = await fetch(`${backendOrigin}${path}`, { ...init, headers, signal: AbortSignal.timeout(timeoutMs) });
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+  const response = await fetch(`${backendOrigin}${path}`, { ...init, headers, signal });
   const payload: unknown = response.status === 204 ? null : await response.json();
   if (!response.ok) {
     const record = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {};
@@ -110,21 +115,33 @@ function registerBackendHandlers(workspaces: WorkspaceFileService, inspections: 
     if (!parsed.success) throw new Error('Invalid task plan');
     return backendJson('/tasks/batch', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(parsed.data) });
   });
-  ipcMain.handle('agent:plan', (_event, input: unknown) => {
-    const parsed = agentPlanInput.safeParse(input);
+  const runAgentOperation = async (event: Electron.IpcMainInvokeEvent, input: unknown, route: 'plan' | 'file-proposal') => {
+    const parsed = agentOperationInput.safeParse(input);
     if (!parsed.success) throw new Error('Invalid task planning request');
-    const { id, ...body } = parsed.data;
-    return backendJson(`/conversations/${id}/plan`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
-    }, 95_000);
-  });
-  ipcMain.handle('agent:file-proposal', (_event, input: unknown) => {
-    const parsed = agentPlanInput.safeParse(input);
-    if (!parsed.success) throw new Error('Invalid file proposal request');
-    const { id, ...body } = parsed.data;
-    return backendJson(`/conversations/${id}/file-proposal`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
-    }, 95_000);
+    if (agentOperationControllers.has(parsed.data.requestId)) throw new Error('Agent request id is already active');
+    const controller = new AbortController();
+    const abortWhenWindowCloses = () => controller.abort(new Error('Window closed'));
+    event.sender.once('destroyed', abortWhenWindowCloses);
+    agentOperationControllers.set(parsed.data.requestId, controller);
+    try {
+      const { id, requestId: _requestId, ...body } = parsed.data;
+      return await backendJson(`/conversations/${id}/${route}`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: controller.signal,
+      }, 95_000);
+    } finally {
+      if (agentOperationControllers.get(parsed.data.requestId) === controller) agentOperationControllers.delete(parsed.data.requestId);
+      event.sender.removeListener('destroyed', abortWhenWindowCloses);
+    }
+  };
+  ipcMain.handle('agent:plan', (event, input: unknown) => runAgentOperation(event, input, 'plan'));
+  ipcMain.handle('agent:file-proposal', (event, input: unknown) => runAgentOperation(event, input, 'file-proposal'));
+  ipcMain.handle('agent:cancel', (_event, input: unknown) => {
+    const parsed = agentCancelInput.safeParse(input);
+    if (!parsed.success) throw new Error('Invalid agent request id');
+    const controller = agentOperationControllers.get(parsed.data.requestId);
+    if (!controller) return { cancelled: false };
+    controller.abort(new Error('Agent request cancelled by user'));
+    return { cancelled: true };
   });
   ipcMain.handle('task:transition', (_event, input: unknown) => {
     const parsed = taskTransitionInput.safeParse(input);

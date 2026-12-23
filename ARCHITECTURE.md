@@ -37,7 +37,7 @@ assets/
 
 This is a target structure, not a claim that these applications or modules already exist.
 
-The website and Electron shell now exist as initial foundations. The backend exposes health, task-state, local Ollama status/model/chat endpoints, and persisted conversation routes. Chat streams pass through a narrow preload IPC boundary; the renderer does not contact Ollama directly. Conversation history and selected model are stored in SQLite. The desktop file browser grants access to chosen directories and keeps list, read, write, rename, search, and confirmed delete operations in Electron main. Agent proposals can be saved as local tasks, and approved file drafts create new text files through the workspace service. The Agent view also exposes three fixed, read-only Git inspections behind native approval. Broader agent execution, external provider adapters, and speech remain future work.
+The website and Electron shell now exist as initial foundations. The backend exposes health, task-state, local Ollama status/model/chat endpoints, and persisted conversation routes. Chat streams pass through a narrow preload IPC boundary; the renderer does not contact Ollama directly. Conversation history and selected model are stored in SQLite. The desktop file browser grants access to chosen directories and keeps list, read, write, rename, search, and confirmed delete operations in Electron main. Agent proposals can be saved as local tasks, and approved file drafts create new text files through the workspace service. The Agent view also exposes five fixed, read-only Git inspections behind native approval. Broader agent execution, external provider adapters, and speech remain future work.
 
 ## Boundary rules
 

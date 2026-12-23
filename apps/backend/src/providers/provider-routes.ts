@@ -1,7 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { cpus, totalmem } from 'node:os';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import type { AIProvider } from './provider.js';
 import { ProviderResponseError, ProviderUnavailableError } from './provider.js';
+import { DEFAULT_LOCAL_MODEL } from '../conversations/conversation-service.js';
+
+const runFile = promisify(execFile);
 
 const chatBody = z.object({
   model: z.string().trim().min(1).max(200),
@@ -12,6 +18,23 @@ const chatBody = z.object({
 }).strict();
 
 export async function registerProviderRoutes(app: FastifyInstance, ollama: AIProvider): Promise<void> {
+  app.get('/providers/ollama/status', async () => {
+    const memoryGiB = Math.round(totalmem() / (1024 ** 3));
+    const recommendedModel = memoryGiB >= 24 ? 'llama3.1:8b' : memoryGiB >= 10 ? 'llama3.2:3b' : 'llama3.2:1b';
+    let installed = false;
+    try {
+      await runFile(process.platform === 'win32' ? 'ollama.exe' : 'ollama', ['--version'], { timeout: 2000, windowsHide: true });
+      installed = true;
+    } catch { installed = false; }
+    try {
+      const models = await ollama.listModels();
+      return { installed, running: true, models, defaultModel: DEFAULT_LOCAL_MODEL, recommendedModel, memoryGiB, logicalCpus: cpus().length };
+    } catch (error) {
+      if (!(error instanceof ProviderUnavailableError)) throw error;
+      return { installed, running: false, models: [], defaultModel: DEFAULT_LOCAL_MODEL, recommendedModel, memoryGiB, logicalCpus: cpus().length };
+    }
+  });
+
   app.get('/providers/ollama/models', async (_request, reply) => {
     try {
       return { provider: 'ollama', models: await ollama.listModels() };

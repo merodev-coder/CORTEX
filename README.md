@@ -34,6 +34,15 @@ CORTEX is in its foundation phase. The repository structure, backend, website, a
 
 The website, desktop shell, and backend foundation are in place. The backend includes an optional local Ollama adapter and API routes; external providers, voice workflows, desktop model rendering, and agent tools remain under development. Start the local development stack with `npm run dev` after installing dependencies. See [DEVELOPMENT.md](DEVELOPMENT.md) for the workflow and prerequisites.
 
+### Local LLaMA chat
+
+1. Install Ollama from [ollama.com/download](https://ollama.com/download) and start it.
+2. In a terminal, run `ollama pull llama3.2:3b` (or another model supported by your hardware). CORTEX never downloads a model automatically.
+3. Run `npm install`, then `npm run dev` from this repository.
+4. Choose **Chat**, select an installed model, and start a conversation. Conversations are stored in local SQLite and are restored when the app reopens.
+
+The Ollama model status and streaming conversation flow are implemented. The live Ollama workflow could not be exercised in this environment because Ollama is not installed here; automated tests cover the local provider stream and conversation persistence with a deterministic provider fixture.
+
 ## Documentation
 
 - [Project brief](PROJECT_BRIEF.md)

@@ -3,8 +3,18 @@ import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 export const conversations = sqliteTable('conversations', {
   id: text('id').primaryKey(),
   title: text('title').notNull(),
+  model: text('model').notNull().default('llama3.2:3b'),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+export const messages = sqliteTable('messages', {
+  id: text('id').primaryKey(),
+  conversationId: text('conversation_id').notNull().references(() => conversations.id, { onDelete: 'cascade' }),
+  role: text('role', { enum: ['system', 'user', 'assistant'] }).notNull(),
+  content: text('content').notNull(),
+  model: text('model'),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
 });
 
 export const tasks = sqliteTable('tasks', {
@@ -20,4 +30,4 @@ export const tasks = sqliteTable('tasks', {
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
 });
 
-export const schema = { conversations, tasks };
+export const schema = { conversations, messages, tasks };

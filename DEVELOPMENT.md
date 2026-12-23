@@ -2,7 +2,7 @@
 
 ## Foundation milestone
 
-The current foundation includes a Fastify health endpoint, local SQLite/Drizzle migrations, task-state endpoints, a loopback-only Ollama adapter, a workspace path grant service, a React landing page, an Electron security shell, and Vitest coverage for backend behavior. To use the Ollama routes, run Ollama locally and set `OLLAMA_BASE_URL` only to its loopback HTTP address; the backend rejects remote hosts in offline mode.
+The current foundation includes a Fastify health endpoint, local SQLite/Drizzle migrations, task-state endpoints, a loopback-only Ollama adapter with NDJSON streaming, persisted conversations/messages, a workspace path grant service, a React landing page, an Electron security shell, and Vitest coverage for backend behavior. The default local model is `llama3.2:3b`; override it with `OLLAMA_DEFAULT_MODEL`. To use the Ollama routes, run Ollama locally and set `OLLAMA_BASE_URL` only to its loopback HTTP address; the backend rejects remote hosts in offline mode. No model is downloaded by CORTEX.
 
 ## Prerequisites
 

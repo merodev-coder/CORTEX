@@ -1,7 +1,24 @@
 import { app, BrowserWindow, ipcMain, session, shell } from 'electron';
 import { join } from 'node:path';
+import { z } from 'zod';
 
 const backendOrigin = 'http://127.0.0.1:4317';
+const streamControllers = new Map<string, AbortController>();
+
+const conversationId = z.string().uuid();
+const createConversationInput = z.object({ model: z.string().trim().min(1).max(200) }).strict();
+const modelInput = z.object({ id: conversationId, model: z.string().trim().min(1).max(200) }).strict();
+const sendInput = z.object({ id: conversationId, content: z.string().trim().min(1).max(16_000), requestId: z.string().uuid(), retry: z.boolean().optional() }).strict();
+
+async function backendJson(path: string, init?: RequestInit): Promise<unknown> {
+  const response = await fetch(`${backendOrigin}${path}`, { ...init, signal: AbortSignal.timeout(10_000) });
+  const payload: unknown = response.status === 204 ? null : await response.json();
+  if (!response.ok) {
+    const record = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {};
+    throw new Error(typeof record.error === 'string' ? record.error : `Backend request failed (${response.status})`);
+  }
+  return payload;
+}
 
 function registerBackendHandlers(): void {
   ipcMain.handle('app:open-project', async () => {
@@ -20,6 +37,83 @@ function registerBackendHandlers(): void {
     } finally {
       clearTimeout(timeout);
     }
+  });
+  ipcMain.handle('provider:ollama-status', () => backendJson('/providers/ollama/status'));
+  ipcMain.handle('conversation:list', () => backendJson('/conversations'));
+  ipcMain.handle('conversation:get', (_event, id: unknown) => {
+    const parsed = conversationId.safeParse(id);
+    if (!parsed.success) throw new Error('Invalid conversation id');
+    return backendJson(`/conversations/${parsed.data}`);
+  });
+  ipcMain.handle('conversation:create', (_event, input: unknown) => {
+    const parsed = createConversationInput.safeParse(input);
+    if (!parsed.success) throw new Error('Invalid conversation settings');
+    return backendJson('/conversations', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(parsed.data) });
+  });
+  ipcMain.handle('conversation:delete', (_event, id: unknown) => {
+    const parsed = conversationId.safeParse(id);
+    if (!parsed.success) throw new Error('Invalid conversation id');
+    return backendJson(`/conversations/${parsed.data}`, { method: 'DELETE' });
+  });
+  ipcMain.handle('conversation:model', (_event, input: unknown) => {
+    const parsed = modelInput.safeParse(input);
+    if (!parsed.success) throw new Error('Invalid model selection');
+    return backendJson(`/conversations/${parsed.data.id}/model`, {
+      method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: parsed.data.model }),
+    });
+  });
+  ipcMain.on('conversation:stream', async (event, input: unknown) => {
+    const parsed = sendInput.safeParse(input);
+    if (!parsed.success) {
+      event.sender.send('conversation:event', { requestId: '', event: 'error', data: { error: 'invalid_request' } });
+      return;
+    }
+    const { id, content, requestId, retry } = parsed.data;
+    const controller = new AbortController();
+    event.sender.once('destroyed', () => controller.abort(new Error('Window closed')));
+    streamControllers.set(requestId, controller);
+    try {
+      const response = await fetch(`${backendOrigin}/conversations/${id}/messages/stream`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content, retry }),
+        signal: controller.signal,
+      });
+      if (!response.ok || !response.body) {
+        let code = `backend_error_${response.status}`;
+        try { const body = await response.json() as { error?: string }; if (body.error) code = body.error; } catch { /* keep status code */ }
+        event.sender.send('conversation:event', { requestId, event: 'error', data: { error: code } });
+        return;
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      while (!controller.signal.aborted) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+        const frames = buffer.split('\n\n');
+        buffer = frames.pop() ?? '';
+        for (const frame of frames) {
+          const name = frame.split('\n').find((line) => line.startsWith('event:'))?.slice(6).trim() ?? 'message';
+          const data = frame.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trim()).join('\n');
+          if (data) event.sender.send('conversation:event', { requestId, event: name, data: JSON.parse(data) as unknown });
+        }
+      }
+      await reader.cancel().catch(() => undefined);
+      if (controller.signal.aborted && !event.sender.isDestroyed()) {
+        event.sender.send('conversation:event', { requestId, event: 'done', data: { cancelled: true } });
+      }
+    } catch (error) {
+      if (!event.sender.isDestroyed()) {
+        if (controller.signal.aborted) event.sender.send('conversation:event', { requestId, event: 'done', data: { cancelled: true } });
+        else event.sender.send('conversation:event', { requestId, event: 'error', data: { error: 'backend_unavailable' } });
+      }
+    } finally {
+      streamControllers.delete(requestId);
+    }
+  });
+  ipcMain.on('conversation:cancel', (_event, requestId: unknown) => {
+    if (typeof requestId !== 'string') return;
+    streamControllers.get(requestId)?.abort();
   });
 }
 

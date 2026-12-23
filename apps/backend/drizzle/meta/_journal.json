@@ -8,6 +8,13 @@
       "when": 1797994964286,
       "tag": "0000_daily_abomination",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797996797274,
+      "tag": "0001_early_tag",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,14 @@
+{
+  "name": "cortex",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local-first AI desktop companion",
+  "workspaces": ["apps/backend"],
+  "scripts": {
+    "dev:backend": "npm --workspace @cortex/backend run dev",
+    "build:backend": "npm --workspace @cortex/backend run build",
+    "typecheck": "npm --workspace @cortex/backend run typecheck",
+    "test": "npm --workspace @cortex/backend test"
+  },
+  "engines": { "node": ">=22" }
+}

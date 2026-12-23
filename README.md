@@ -1,0 +1,48 @@
+# CORTEX
+
+**Your AI. Your Environment. Your Rules.**
+
+CORTEX is a local-first AI desktop companion built to help people work with their own projects, files, and tools. It is designed around voice interaction, a persistent customizable 3D companion, and user-controlled permissions.
+
+The project has two deliverables:
+
+- **Desktop application:** an Electron app with a local Node.js and TypeScript backend. Local inference through Ollama is the preferred offline path. Optional external AI providers require user configuration and send prompts to the selected provider.
+- **Website:** a separate public landing page for product information, creator details, support, and eventual downloads. It is not required by the desktop app at runtime.
+
+## Project status
+
+CORTEX is in its foundation phase. The repository structure, backend, website, and desktop application are being built incrementally. No installer or release is available yet.
+
+## Planned stack
+
+- Node.js, TypeScript, Fastify, SQLite, Drizzle ORM, and Zod for the local backend
+- Electron and React for the desktop application
+- React and Liquid Glass components for the website and desktop interface
+- Three.js with GLB/glTF support for the companion
+- Vitest for unit and integration tests
+
+## Engineering priorities
+
+- Local storage and offline-capable workflows
+- Explicit workspace permissions and safe file operations
+- Controlled command execution with confirmation for sensitive actions
+- Provider adapters that make external AI optional
+- Persistent, recoverable agent task state
+- Narrow, validated boundaries between the renderer, Electron, and backend
+
+## Development
+
+The development setup is being established. See [DEVELOPMENT.md](DEVELOPMENT.md) for the planned workflow and prerequisites.
+
+## Documentation
+
+- [Project brief](PROJECT_BRIEF.md)
+- [Architecture](ARCHITECTURE.md)
+- [Development](DEVELOPMENT.md)
+- [Security](SECURITY.md)
+- [Design rules](DESIGN_RULES.md)
+- [Agent instructions](AGENTS.md)
+
+## License
+
+License terms have not been selected yet.

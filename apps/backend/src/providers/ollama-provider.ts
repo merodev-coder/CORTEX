@@ -135,8 +135,11 @@ export class OllamaProvider implements AIProvider {
       return await response.json();
     } catch (error) {
       if (error instanceof ProviderResponseError || error instanceof ProviderUnavailableError) throw error;
-      if (signal?.aborted) throw error;
-      throw new ProviderUnavailableError('Ollama is unavailable on this device', { cause: error });
+      const timedOut = timeout.aborted || signal?.aborted;
+      const callerCancelled = signal?.aborted
+        && !(signal.reason instanceof DOMException && signal.reason.name === 'TimeoutError');
+      if (callerCancelled) throw error;
+      throw new ProviderUnavailableError(timedOut ? 'Ollama request timed out' : 'Ollama is unavailable on this device', { cause: error });
     }
   }
 }

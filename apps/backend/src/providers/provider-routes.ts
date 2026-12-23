@@ -26,11 +26,12 @@ export async function registerProviderRoutes(app: FastifyInstance, ollama: AIPro
       await runFile(process.platform === 'win32' ? 'ollama.exe' : 'ollama', ['--version'], { timeout: 2000, windowsHide: true });
       installed = true;
     } catch { installed = false; }
+    const statusTimeout = AbortSignal.timeout(5000);
     try {
-      const models = await ollama.listModels();
+      const models = await ollama.listModels(statusTimeout);
       return { installed, running: true, models, defaultModel: DEFAULT_LOCAL_MODEL, recommendedModel, memoryGiB, logicalCpus: cpus().length };
     } catch (error) {
-      if (!(error instanceof ProviderUnavailableError)) throw error;
+      if (!(error instanceof ProviderUnavailableError) && !statusTimeout.aborted) throw error;
       return { installed, running: false, models: [], defaultModel: DEFAULT_LOCAL_MODEL, recommendedModel, memoryGiB, logicalCpus: cpus().length };
     }
   });

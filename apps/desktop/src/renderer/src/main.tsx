@@ -17,6 +17,8 @@ type AgentFileProposal = { path: string; rationale: string; content: string };
 type ConversationEvent = { requestId: string; event: string; data: unknown };
 type Workspace = { id: string; name: string };
 type WorkspaceEntry = { name: string; kind: 'file' | 'directory' | 'symlink' | 'other'; size: number };
+type WorkspaceInspectionId = 'git_status' | 'git_diff_stat' | 'git_recent';
+type WorkspaceInspection = { command: WorkspaceInspectionId; label: string; display: string; success: boolean; exitCode: number | null; output: string };
 
 const newId = () => crypto.randomUUID();
 
@@ -33,6 +35,7 @@ declare global {
       createPlan: (id: string, goal: string) => Promise<unknown>;
       proposeFile: (id: string, goal: string) => Promise<unknown>;
       createAgentFile: (id: string, path: string, content: string) => Promise<{ cancelled: boolean; size?: number }>;
+      runWorkspaceInspection: (id: string, command: WorkspaceInspectionId) => Promise<{ cancelled: boolean; result?: WorkspaceInspection }>;
       transitionTask: (id: string, state: Exclude<TaskState, 'pending'>, outcome?: { result?: string; errorCode?: string }) => Promise<unknown>;
       getConversation: (id: string) => Promise<unknown>;
       createConversation: (model: string) => Promise<unknown>;
@@ -70,6 +73,9 @@ function App() {
   const [creatingFile, setCreatingFile] = useState(false);
   const [createdFilePath, setCreatedFilePath] = useState<string | null>(null);
   const [createdFileWorkspaceId, setCreatedFileWorkspaceId] = useState<string | null>(null);
+  const [inspectionCommand, setInspectionCommand] = useState<WorkspaceInspectionId>('git_status');
+  const [inspectionBusy, setInspectionBusy] = useState(false);
+  const [inspection, setInspection] = useState<WorkspaceInspection | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [selectedModel, setSelectedModel] = useState('llama3.2:3b');
@@ -288,6 +294,39 @@ function App() {
     parts.pop();
     await loadWorkspaceDirectory(createdFileWorkspaceId, parts.join('/'));
     setView('files');
+  };
+
+  const runInspection = async () => {
+    const targetWorkspaceId = workspaceId ?? workspaces[0]?.id;
+    if (!targetWorkspaceId) {
+      setError('Grant a workspace in Files before inspecting Git status.');
+      setView('files');
+      return;
+    }
+    if (inspectionBusy) return;
+    setInspectionBusy(true);
+    setInspection(null);
+    setError(null);
+    try {
+      const result = await window.cortex.runWorkspaceInspection(targetWorkspaceId, inspectionCommand);
+      if (!result.cancelled && result.result) setInspection(result.result);
+    } catch {
+      setError('The workspace inspection could not be started. Check that the workspace grant is still available.');
+    } finally {
+      setInspectionBusy(false);
+    }
+  };
+
+  const attachInspectionToChat = () => {
+    if (!inspection) return;
+    if (pendingAttachment) {
+      setError('Remove the current attachment in Chat before attaching inspection output.');
+      return;
+    }
+    const output = `Command: ${inspection.display}\nExit code: ${inspection.exitCode ?? 'unavailable'}\n\n${inspection.output || '(No output)'}`;
+    setPendingAttachment({ name: `${inspection.command}.txt`, content: output.slice(0, 12_000) });
+    setDraft('Review this local Git inspection and suggest a next step.');
+    setView('chat');
   };
 
   const saveAgentPlan = async () => {
@@ -538,6 +577,52 @@ function App() {
           {backend !== 'checking' && (!ollama?.running || !ollama.models.length) && <div className="setup-note"><b>{backend === 'offline' ? 'Start the CORTEX local backend first.' : !ollama?.running ? ollama?.installed ? 'Ollama is installed but not running.' : 'Ollama was not detected on PATH.' : 'Ollama is running, but no models are installed.'}</b><span>{backend === 'offline' ? 'Run npm run dev from the repository to start the backend and desktop app.' : <>Install or start Ollama, then pull a local model. Recommended for this device: <code>{ollama?.recommendedModel ?? 'llama3.2:3b'}</code> · run <code>ollama pull {ollama?.recommendedModel ?? 'llama3.2:3b'}</code> in your terminal. CORTEX will not download models automatically.</>}</span></div>}
           {error && <div className="chat-error" role="alert">{error}{retryPrompt && <button type="button" onClick={() => void sendContent(retryPrompt, true)}>Retry response</button>}</div>}
           <div className="message-scroll" aria-live="polite">
+            {view === 'agent' && (
+              <section className="agent-inspection">
+                <div className="agent-plan-heading">
+                  <span>READ-ONLY WORKSPACE INSPECTION</span>
+                  <b>Native approval required</b>
+                </div>
+                <p>Run one fixed Git status, diff summary, or recent-commit check inside a granted workspace. No project scripts or arbitrary commands are run.</p>
+                <div className="agent-inspection-controls">
+                  {workspaces.length ? (
+                    <label>
+                      WORKSPACE
+                      <select value={workspaceId ?? workspaces[0]?.id ?? ''} onChange={(event) => setWorkspaceId(event.target.value)}>
+                        {workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}
+                      </select>
+                    </label>
+                  ) : <span>No workspace is granted.</span>}
+                  <label>
+                    INSPECTION
+                    <select value={inspectionCommand} onChange={(event) => setInspectionCommand(event.target.value as WorkspaceInspectionId)}>
+                      <option value="git_status">Git status</option>
+                      <option value="git_diff_stat">Git diff summary</option>
+                      <option value="git_recent">Recent commits</option>
+                    </select>
+                  </label>
+                  <div className="agent-plan-actions">
+                    <GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" disabled={inspectionBusy || !workspaces.length} onClick={() => void runInspection()}>
+                      {inspectionBusy ? 'Waiting for approval…' : 'Run inspection'}
+                    </GlassButton>
+                    {!workspaces.length && <GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" onClick={() => setView('files')}>Open Files</GlassButton>}
+                  </div>
+                </div>
+                {inspection && (
+                  <div className={`agent-inspection-result ${inspection.success ? 'success' : 'failure'}`}>
+                    <div className="agent-inspection-result-head">
+                      <b>{inspection.label}</b>
+                      <span>{inspection.success ? 'Completed' : `Exit ${inspection.exitCode ?? 'unavailable'}`}</span>
+                    </div>
+                    <code>{inspection.display}</code>
+                    <pre>{inspection.output || '(No output)'}</pre>
+                    <GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" onClick={attachInspectionToChat} disabled={Boolean(pendingAttachment)}>
+                      Attach result to Chat
+                    </GlassButton>
+                  </div>
+                )}
+              </section>
+            )}
             {agentPlan && <article className="agent-plan"><div className="agent-plan-heading"><span>PROPOSED PLAN</span><b>Review before acting</b></div><h2>{agentPlan.plan.title}</h2><p>{agentPlan.plan.summary}</p><small className="agent-plan-origin">Conversation: {conversations.find((conversation) => conversation.id === agentPlan.conversationId)?.title ?? 'Saved conversation'}</small><ol>{agentPlan.plan.steps.map((step, index) => <li key={`${index}-${step}`}>{step}</li>)}</ol><div className="agent-plan-actions"><GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" disabled={savingPlan} onClick={() => void saveAgentPlan()}>{savingPlan ? 'Saving…' : 'Track these steps'}</GlassButton><span>Saving adds local task records only. It does not run commands or change files.</span></div></article>}
             {fileProposal && <article className="agent-file-proposal"><div className="agent-plan-heading"><span>PROPOSED FILE</span><b>Review every field before approval</b></div><small className="agent-plan-origin">Conversation: {conversations.find((conversation) => conversation.id === fileProposal.conversationId)?.title ?? 'Saved conversation'}</small><p className="agent-file-safety">Creating this file requires native approval. Existing files are protected, and the contents will not be executed.</p><label>RELATIVE FILE PATH<input value={fileProposal.proposal.path} onChange={(event) => setFileProposal((current) => current ? { ...current, proposal: { ...current.proposal, path: event.target.value } } : current)} disabled={creatingFile || Boolean(createdFilePath)} /></label><p className="agent-file-rationale">{fileProposal.proposal.rationale}</p><label>PROPOSED CONTENT<textarea value={fileProposal.proposal.content} onChange={(event) => setFileProposal((current) => current ? { ...current, proposal: { ...current.proposal, content: event.target.value } } : current)} spellCheck={false} disabled={creatingFile || Boolean(createdFilePath)} /></label><div className="agent-file-target">{workspaces.length ? <label className="workspace-picker">TARGET WORKSPACE<select value={proposalWorkspaceId ?? workspaces[0]?.id ?? ''} onChange={(event) => setProposalWorkspaceId(event.target.value)}>{workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}</select></label> : <span>No workspace is granted. Open Files to choose one.</span>}<div className="agent-plan-actions"><GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" disabled={creatingFile || Boolean(createdFilePath) || !workspaces.length} onClick={() => void createProposedFile()}>{creatingFile ? 'Waiting for approval…' : createdFilePath ? 'File created' : 'Create file'}</GlassButton>{!workspaces.length && <GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" onClick={() => setView('files')}>Open Files</GlassButton>}<button type="button" className="agent-dismiss" onClick={() => { setFileProposal(null); setProposalWorkspaceId(null); setCreatedFilePath(null); setCreatedFileWorkspaceId(null); }}>Dismiss</button></div></div>{createdFilePath && <div className="agent-file-created" role="status"><p>Created {createdFilePath} after native approval. Existing files are never overwritten.</p><GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" onClick={() => void openCreatedAgentFile()}>Open in Files</GlassButton></div>}</article>}
             {messages.length === 0 && <div className="empty-chat"><span className="empty-orb">C</span><h2>What would you like to think through?</h2><p>Your messages stay in local conversation storage. Responses use the selected Ollama model on this machine.</p></div>}

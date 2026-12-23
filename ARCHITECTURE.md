@@ -37,7 +37,7 @@ assets/
 
 This is a target structure, not a claim that these applications or modules already exist.
 
-The website and Electron shell now exist as initial foundations. The backend exposes health, task-state, local Ollama status/model/chat endpoints, and persisted conversation routes. Chat streams pass through a narrow preload IPC boundary; the renderer does not contact Ollama directly. Conversation history and selected model are stored in SQLite. The desktop file browser grants access to chosen directories and keeps list, read, write, rename, search, and confirmed delete operations in Electron main. Agent-controlled file tools, external provider adapters, speech, and full agent execution are still future work.
+The website and Electron shell now exist as initial foundations. The backend exposes health, task-state, local Ollama status/model/chat endpoints, and persisted conversation routes. Chat streams pass through a narrow preload IPC boundary; the renderer does not contact Ollama directly. Conversation history and selected model are stored in SQLite. The desktop file browser grants access to chosen directories and keeps list, read, write, rename, search, and confirmed delete operations in Electron main. Agent proposals can be saved as local tasks, and approved file drafts create new text files through the workspace service. The Agent view also exposes three fixed, read-only Git inspections behind native approval. Broader agent execution, external provider adapters, and speech remain future work.
 
 ## Boundary rules
 
@@ -57,3 +57,5 @@ Plans and task transitions are persisted (`pending`, `running`, `completed`, `fa
 The first agent-planning path asks the conversation's local provider for a JSON proposal and validates it before showing it to the renderer. A user can save its ordered steps as pending task records. Planning and saving task records do not invoke filesystem or command tools; execution will require a separate permissioned tool registry and user approval flow.
 
 The Agent can draft one workspace-relative text file. The renderer can edit the proposal, but all writes go through Electron main and the existing workspace grant service. Electron main presents a native confirmation; the service rejects traversal and symlinks, records the approved relative path, and creates the file with exclusive `wx` semantics so existing files are not overwritten.
+
+The Agent can request Git status, a diff summary, or the latest five commits for a granted workspace. Electron main validates an enum command and a live workspace root, then asks for native confirmation before starting Git with a fixed argument list and no shell. Output is bounded and time limited. The result stays in the Agent view until the user explicitly attaches it to a chat message.

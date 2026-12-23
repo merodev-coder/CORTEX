@@ -42,6 +42,15 @@ export class WorkspaceFileService {
 
   listWorkspaces(): WorkspaceGrant[] { return [...this.grants.values()]; }
 
+  async resolveGrantedRoot(id: string): Promise<string> {
+    const grant = this.getGrant(id);
+    const root = await realpath(grant.root);
+    if (root !== grant.root || !(await stat(root)).isDirectory()) {
+      throw new Error('The granted workspace root is no longer available at its approved location');
+    }
+    return root;
+  }
+
   async grantDirectory(directory: string): Promise<WorkspaceGrant> {
     const root = await realpath(directory);
     if (!(await stat(root)).isDirectory()) throw new Error('Selected workspace is not a directory');

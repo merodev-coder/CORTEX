@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { WorkspaceFileService } from './workspaces.js';
+import { WorkspaceInspectionService, workspaceInspectionCommands } from './workspace-inspections.js';
 
 const backendOrigin = 'http://127.0.0.1:4317';
 const backendTokenPath = join(getCortexDataDirectory(), 'desktop-api-token');
@@ -44,6 +45,10 @@ const workspacePathInput = z.object({ id: conversationId, path: z.string().max(2
 const workspaceFileInput = z.object({ id: conversationId, path: z.string().min(1).max(2000) }).strict();
 const workspaceWriteInput = workspaceFileInput.extend({ content: z.string().max(2_100_000) }).strict();
 const workspaceMoveInput = workspaceFileInput.extend({ destination: z.string().min(1).max(2000) }).strict();
+const workspaceInspectionInput = z.object({
+  id: conversationId,
+  command: z.enum(['git_status', 'git_diff_stat', 'git_recent']),
+}).strict();
 
 function getCortexDataDirectory(): string {
   if (process.platform === 'win32') return join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'CORTEX');
@@ -73,7 +78,7 @@ async function backendJson(path: string, init?: RequestInit, timeoutMs = 10_000)
   return payload;
 }
 
-function registerBackendHandlers(workspaces: WorkspaceFileService): void {
+function registerBackendHandlers(workspaces: WorkspaceFileService, inspections: WorkspaceInspectionService): void {
   ipcMain.handle('app:open-project', async () => {
     await shell.openExternal('https://github.com/merodev-coder/CORTEX');
   });
@@ -246,6 +251,22 @@ function registerBackendHandlers(workspaces: WorkspaceFileService): void {
     const result = await workspaces.createFile(parsed.data.id, parsed.data.path, parsed.data.content);
     return { cancelled: false, size: result.size };
   });
+  ipcMain.handle('workspace:inspect', async (_event, input: unknown) => {
+    const parsed = workspaceInspectionInput.safeParse(input);
+    if (!parsed.success) throw new Error('Invalid workspace inspection');
+    const grant = workspaces.listWorkspaces().find((item) => item.id === parsed.data.id);
+    if (!grant) throw new Error('Workspace is not granted');
+    const root = await workspaces.resolveGrantedRoot(grant.id);
+    const definition = workspaceInspectionCommands[parsed.data.command];
+    const confirmation = await dialog.showMessageBox({
+      type: 'question', title: 'Run read-only Git inspection?',
+      message: `Run “${definition.display}” in ${grant.name}?`,
+      detail: 'CORTEX will run this fixed Git inspection without a shell. It will not run project scripts or modify workspace files.',
+      buttons: ['Cancel', 'Run inspection'], defaultId: 0, cancelId: 0, noLink: true,
+    });
+    if (confirmation.response !== 1) return { cancelled: true };
+    return { cancelled: false, result: await inspections.run(grant.id, root, parsed.data.command) };
+  });
   ipcMain.handle('workspace:mkdir', (_event, input: unknown) => {
     const parsed = workspaceFileInput.safeParse(input);
     if (!parsed.success) throw new Error('Invalid workspace folder');
@@ -319,7 +340,8 @@ app.whenReady().then(async () => {
   });
   const workspaces = new WorkspaceFileService(join(app.getPath('userData'), 'workspace-grants.json'));
   await workspaces.initialize();
-  registerBackendHandlers(workspaces);
+  const inspections = new WorkspaceInspectionService(join(app.getPath('userData'), 'workspace-grants.json.audit.jsonl'));
+  registerBackendHandlers(workspaces, inspections);
   await createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) void createWindow();

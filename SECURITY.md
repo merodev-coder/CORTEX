@@ -16,6 +16,8 @@ Never execute unrestricted model-generated shell text. Expose narrow tools with 
 
 Agent planning returns schema-validated text only. Saving a plan creates pending task records; no generated step is passed to a command or filesystem tool. The file drafting path accepts one workspace-relative proposal, allows the user to edit it, requires native approval, and creates a new file only. Existing files are protected by exclusive create semantics, and the audit record contains the relative path without file contents.
 
+The Agent's initial command surface contains only Git status, diff summary, and recent commits. IPC accepts a fixed command enum and a saved workspace grant; Electron main re-resolves the workspace root before use and presents a native confirmation. The process uses `execFile` with a hard-coded argument list, `shell: false`, a 12-second timeout, and bounded output. No project scripts, hooks, or model-generated shell text are intentionally invoked. Results are not sent to a provider until the user chooses to attach them to a chat message.
+
 ## Credentials and logs
 
 Store provider keys using OS-protected credential storage. Redact secrets from errors and logs. Keep local audit logs useful without recording unnecessary prompt or file contents.

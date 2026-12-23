@@ -1,7 +1,8 @@
 import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { WorkspaceFileService } from './workspaces.js';
 import { WorkspaceInspectionService, workspaceInspectionCommands } from './workspace-inspections.js';
@@ -334,15 +335,31 @@ async function createWindow(): Promise<void> {
 
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event, url) => {
-    const allowed = process.env.ELECTRON_RENDERER_URL;
-    if (allowed && !url.startsWith(allowed)) event.preventDefault();
-    if (!allowed && !url.startsWith('file://')) event.preventDefault();
+    if (!isAllowedRendererNavigation(url)) event.preventDefault();
   });
 
   if (process.env.ELECTRON_RENDERER_URL) {
     await window.loadURL(process.env.ELECTRON_RENDERER_URL);
   } else {
     await window.loadFile(join(import.meta.dirname, '../renderer/index.html'));
+  }
+}
+
+function isAllowedRendererNavigation(url: string): boolean {
+  try {
+    const destination = new URL(url);
+    const rendererUrl = process.env.ELECTRON_RENDERER_URL;
+    if (rendererUrl) {
+      const allowedOrigin = new URL(rendererUrl);
+      return destination.origin === allowedOrigin.origin
+        && destination.username === ''
+        && destination.password === ''
+        && (destination.protocol === 'http:' || destination.protocol === 'https:');
+    }
+    const rendererFile = resolve(join(import.meta.dirname, '../renderer/index.html'));
+    return destination.protocol === 'file:' && resolve(fileURLToPath(destination)) === rendererFile;
+  } catch {
+    return false;
   }
 }
 

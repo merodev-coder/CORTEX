@@ -49,9 +49,11 @@ Open **Files** in the desktop app and choose a folder to grant CORTEX access. Th
 
 From the file editor, **Ask CORTEX** attaches the open text as reference context to your next chat message. One attachment of up to 12,000 characters is allowed per message. Attachment text is saved with the conversation and sent to the selected local Ollama model; it is not read from other files automatically.
 
-### Task persistence
+### Task planning and persistence
 
-The **Tasks** page lets you create and manually track persistent tasks with state transitions, timestamps, optional completion results, and failure codes. Tasks created from a conversation link back to it. The page does not execute commands or change files. If the backend closes while a task is running, startup recovery marks it failed as interrupted rather than repeating an action automatically. Conversation streams are limited to one active generation per conversation.
+In a conversation, choose **Plan steps** to ask its selected local Ollama model for a structured plan based on the latest user message and recent chat context. Review the proposal, then choose **Track these steps** to save the ordered steps to the **Tasks** page. Saving creates local task records only; it does not execute commands or change files. Plans are limited to 12 steps and must pass schema validation before they appear.
+
+The **Tasks** page also lets you create and manually track tasks with state transitions, timestamps, optional completion results, and failure codes. Tasks created from a conversation link back to it. If the backend closes while a task is running, startup recovery marks it failed as interrupted rather than repeating an action automatically. Conversation streams are limited to one active generation per conversation.
 
 ## Documentation
 

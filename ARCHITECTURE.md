@@ -53,3 +53,5 @@ The website and Electron shell now exist as initial foundations. The backend exp
 ## Task lifecycle
 
 Plans and task transitions are persisted (`pending`, `running`, `completed`, `failed`, `cancelled`) with bounded results, failure codes, and start/finish timestamps. On backend restart, any task left running is marked failed with `interrupted_by_restart`; the system never blindly repeats an operation that may have changed user data. Retries must distinguish safe idempotent operations from operations that need renewed user confirmation.
+
+The first agent-planning path asks the conversation's local provider for a JSON proposal and validates it before showing it to the renderer. A user can save its ordered steps as pending task records. Planning and saving task records do not invoke filesystem or command tools; execution will require a separate permissioned tool registry and user approval flow.

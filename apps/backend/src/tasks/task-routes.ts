@@ -6,6 +6,10 @@ const createTaskBody = z.object({
   description: z.string().trim().min(1).max(4000),
   conversationId: z.string().uuid().nullable().optional(),
 }).strict();
+const createTasksBody = z.object({
+  descriptions: z.array(z.string().trim().min(1).max(4000)).min(1).max(12),
+  conversationId: z.string().uuid().nullable().optional(),
+}).strict();
 const stateBody = z.object({
   state: z.enum(['running', 'completed', 'failed', 'cancelled']),
   result: z.string().max(16_000).optional(),
@@ -32,6 +36,18 @@ export async function registerTaskRoutes(app: FastifyInstance, tasks: TaskServic
     try {
       const task = await tasks.create(parsed.data.description, parsed.data.conversationId ?? null);
       return reply.code(201).send({ task });
+    } catch (error) {
+      if (error instanceof TaskConversationNotFoundError) return reply.code(404).send({ error: 'conversation_not_found' });
+      throw error;
+    }
+  });
+
+  app.post('/tasks/batch', async (request, reply) => {
+    const parsed = createTasksBody.safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', details: parsed.error.flatten() });
+    try {
+      const tasksCreated = await tasks.createMany(parsed.data.descriptions, parsed.data.conversationId ?? null);
+      return reply.code(201).send({ tasks: tasksCreated });
     } catch (error) {
       if (error instanceof TaskConversationNotFoundError) return reply.code(404).send({ error: 'conversation_not_found' });
       throw error;

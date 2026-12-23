@@ -6,6 +6,7 @@ import { loadOrCreateApiToken } from './security/api-token.js';
 import { TaskService } from './tasks/task-service.js';
 import { OllamaProvider } from './providers/ollama-provider.js';
 import { ConversationService } from './conversations/conversation-service.js';
+import { AgentPlanner } from './agent/agent-planner.js';
 
 const port = Number(process.env.PORT ?? 4317);
 const dataDirectory = getCortexDataDirectory();
@@ -23,8 +24,10 @@ try {
   const apiToken = await loadOrCreateApiToken(join(dataDirectory, 'desktop-api-token'));
   const ollama = new OllamaProvider();
   const taskService = new TaskService(db);
+  const conversationService = new ConversationService(db, ollama);
+  const planner = new AgentPlanner(conversationService, ollama);
   const interruptedTasks = await taskService.recoverInterrupted();
-  app = buildApp({ tasks: taskService, ollama, conversations: new ConversationService(db, ollama), apiToken });
+  app = buildApp({ tasks: taskService, ollama, conversations: conversationService, planner, apiToken });
   if (interruptedTasks > 0) app.log.info({ count: interruptedTasks }, 'Marked interrupted tasks as failed during startup recovery');
   app.addHook('onClose', async () => await client.close());
   await app.listen({ host: '127.0.0.1', port });

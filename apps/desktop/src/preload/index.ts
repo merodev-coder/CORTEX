@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('cortex', {
   listConversations: () => ipcRenderer.invoke('conversation:list') as Promise<unknown>,
   listTasks: () => ipcRenderer.invoke('task:list') as Promise<unknown>,
   createTask: (description: string, conversationId?: string | null) => ipcRenderer.invoke('task:create', { description, conversationId }) as Promise<unknown>,
+  createTasks: (descriptions: string[], conversationId?: string | null) => ipcRenderer.invoke('task:create-many', { descriptions, conversationId }) as Promise<unknown>,
+  createPlan: (id: string, goal: string) => ipcRenderer.invoke('agent:plan', { id, goal }) as Promise<unknown>,
   transitionTask: (id: string, state: 'running' | 'completed' | 'failed' | 'cancelled', outcome?: { result?: string; errorCode?: string }) => ipcRenderer.invoke('task:transition', { id, state, ...outcome }) as Promise<unknown>,
   getConversation: (id: string) => ipcRenderer.invoke('conversation:get', id) as Promise<unknown>,
   createConversation: (model: string) => ipcRenderer.invoke('conversation:create', { model }) as Promise<unknown>,

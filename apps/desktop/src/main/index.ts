@@ -14,6 +14,8 @@ const conversationId = z.string().uuid();
 const createConversationInput = z.object({ model: z.string().trim().min(1).max(200) }).strict();
 const modelInput = z.object({ id: conversationId, model: z.string().trim().min(1).max(200) }).strict();
 const taskCreateInput = z.object({ description: z.string().trim().min(1).max(4000), conversationId: conversationId.nullable().optional() }).strict();
+const taskBatchInput = z.object({ descriptions: z.array(z.string().trim().min(1).max(4000)).min(1).max(12), conversationId: conversationId.nullable().optional() }).strict();
+const agentPlanInput = z.object({ id: conversationId, goal: z.string().trim().min(3).max(4000) }).strict();
 const taskTransitionInput = z.object({
   id: conversationId,
   state: z.enum(['running', 'completed', 'failed', 'cancelled']),
@@ -49,9 +51,9 @@ async function backendHeaders(initial?: HeadersInit): Promise<Headers> {
   return headers;
 }
 
-async function backendJson(path: string, init?: RequestInit): Promise<unknown> {
+async function backendJson(path: string, init?: RequestInit, timeoutMs = 10_000): Promise<unknown> {
   const headers = await backendHeaders(init?.headers);
-  const response = await fetch(`${backendOrigin}${path}`, { ...init, headers, signal: AbortSignal.timeout(10_000) });
+  const response = await fetch(`${backendOrigin}${path}`, { ...init, headers, signal: AbortSignal.timeout(timeoutMs) });
   const payload: unknown = response.status === 204 ? null : await response.json();
   if (!response.ok) {
     const record = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {};
@@ -86,6 +88,19 @@ function registerBackendHandlers(workspaces: WorkspaceFileService): void {
     const parsed = taskCreateInput.safeParse(input);
     if (!parsed.success) throw new Error('Invalid task description');
     return backendJson('/tasks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(parsed.data) });
+  });
+  ipcMain.handle('task:create-many', (_event, input: unknown) => {
+    const parsed = taskBatchInput.safeParse(input);
+    if (!parsed.success) throw new Error('Invalid task plan');
+    return backendJson('/tasks/batch', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(parsed.data) });
+  });
+  ipcMain.handle('agent:plan', (_event, input: unknown) => {
+    const parsed = agentPlanInput.safeParse(input);
+    if (!parsed.success) throw new Error('Invalid task planning request');
+    const { id, ...body } = parsed.data;
+    return backendJson(`/conversations/${id}/plan`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    }, 95_000);
   });
   ipcMain.handle('task:transition', (_event, input: unknown) => {
     const parsed = taskTransitionInput.safeParse(input);

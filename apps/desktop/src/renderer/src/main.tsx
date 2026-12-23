@@ -12,6 +12,7 @@ type FileAttachment = { name: string; content: string };
 type Message = { id: string; role: 'system' | 'user' | 'assistant'; content: string; attachments?: FileAttachment[]; createdAt: number };
 type TaskState = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
 type Task = { id: string; conversationId: string | null; description: string; state: TaskState; result: string | null; errorCode: string | null; startedAt: string | null; finishedAt: string | null; createdAt: string; updatedAt: string };
+type AgentPlan = { title: string; summary: string; steps: string[] };
 type ConversationEvent = { requestId: string; event: string; data: unknown };
 type Workspace = { id: string; name: string };
 type WorkspaceEntry = { name: string; kind: 'file' | 'directory' | 'symlink' | 'other'; size: number };
@@ -27,6 +28,8 @@ declare global {
       listConversations: () => Promise<unknown>;
       listTasks: () => Promise<unknown>;
       createTask: (description: string, conversationId?: string | null) => Promise<unknown>;
+      createTasks: (descriptions: string[], conversationId?: string | null) => Promise<unknown>;
+      createPlan: (id: string, goal: string) => Promise<unknown>;
       transitionTask: (id: string, state: Exclude<TaskState, 'pending'>, outcome?: { result?: string; errorCode?: string }) => Promise<unknown>;
       getConversation: (id: string) => Promise<unknown>;
       createConversation: (model: string) => Promise<unknown>;
@@ -52,10 +55,13 @@ declare global {
 function App() {
   const [backend, setBackend] = useState<'checking' | 'online' | 'offline'>('checking');
   const [ollama, setOllama] = useState<OllamaStatus | null>(null);
-  const [view, setView] = useState<'overview' | 'chat' | 'tasks' | 'files'>('overview');
+  const [view, setView] = useState<'overview' | 'chat' | 'agent' | 'tasks' | 'files'>('overview');
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [taskError, setTaskError] = useState<string | null>(null);
+  const [agentPlan, setAgentPlan] = useState<{ conversationId: string; plan: AgentPlan } | null>(null);
+  const [planning, setPlanning] = useState(false);
+  const [savingPlan, setSavingPlan] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [selectedModel, setSelectedModel] = useState('llama3.2:3b');
@@ -189,6 +195,45 @@ function App() {
       setTaskError(null);
       setView('tasks');
     } catch { setTaskError('Could not create the task. Check that the local backend is running.'); }
+  };
+
+  const createAgentPlan = async () => {
+    if (!selectedId || planning || generating) return;
+    const goal = messages.filter((message) => message.role === 'user').at(-1)?.content.trim();
+    if (!goal) { setError('Send a message about the work you want planned first.'); return; }
+    setPlanning(true);
+    setAgentPlan(null);
+    setError(null);
+    try {
+      const result = await window.cortex.createPlan(selectedId, goal.slice(0, 4000)) as { plan: AgentPlan };
+      setAgentPlan({ conversationId: selectedId, plan: result.plan });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : '';
+      setError(code === 'model_unavailable'
+        ? 'This conversation model is no longer installed. Choose an available local model and try again.'
+        : code === 'planning_timeout'
+          ? 'Planning took too long. Check that Ollama is responsive, then try again.'
+          : 'CORTEX could not create a plan. Check Ollama and retry.');
+    } finally {
+      setPlanning(false);
+    }
+  };
+
+  const saveAgentPlan = async () => {
+    if (!agentPlan || savingPlan) return;
+    setSavingPlan(true);
+    try {
+      const descriptions = agentPlan.plan.steps.map((step, index) => `Plan “${agentPlan.plan.title}” · Step ${index + 1}/${agentPlan.plan.steps.length}: ${step}`);
+      const result = await window.cortex.createTasks(descriptions, agentPlan.conversationId) as { tasks: Task[] };
+      setTasks((current) => [...result.tasks, ...current]);
+      setTaskError(null);
+      setAgentPlan(null);
+      setView('tasks');
+    } catch {
+      setError('Could not save the plan to the local task board.');
+    } finally {
+      setSavingPlan(false);
+    }
   };
 
   const transitionTask = async (task: Task, state: Exclude<TaskState, 'pending'>) => {
@@ -396,10 +441,9 @@ function App() {
         <nav aria-label="Application sections">
           <button className={view === 'overview' ? 'active' : ''} onClick={() => setView('overview')}><span>◌</span> Overview</button>
           <button className={view === 'chat' ? 'active' : ''} onClick={() => setView('chat')}><span>◌</span> Chat</button>
+          <button className={view === 'agent' ? 'active' : ''} onClick={() => setView('agent')}><span>⠿</span> Agent</button>
           <button className={view === 'tasks' ? 'active' : ''} onClick={() => setView('tasks')}><span>▱</span> Tasks</button>
           <button className={view === 'files' ? 'active' : ''} onClick={() => setView('files')}><span>▤</span> Files</button>
-          <a href="#agent"><span>⠿</span> Agent</a>
-          <a href="#settings"><span>⚙</span> Settings</a>
         </nav>
         <div className="conversation-list">
           <div className="conversation-list-head"><span>CONVERSATIONS</span><button aria-label="New conversation" onClick={() => void createConversation()}>＋</button></div>
@@ -408,17 +452,28 @@ function App() {
         <div className="backend-card"><i className={ollama?.running ? 'online' : backend === 'checking' ? 'checking' : 'offline'} /><div><b>{ollama?.running ? 'Ollama connected' : 'Local AI'}</b><small>{ollama?.running ? `${ollama.models.length} models available` : ollama?.installed ? 'Start Ollama to chat' : 'Install Ollama to continue'}</small></div></div>
       </aside>
       <main className="dashboard" id="home">
-        <header className="windowbar"><span>{view === 'chat' ? 'Local conversation' : view === 'tasks' ? 'Task board' : view === 'files' ? 'Permitted files' : 'Personal workspace'}</span><div className="window-actions"><span className="privacy"><i className={ollama?.running ? 'online' : ''} /> {ollama?.running ? 'Ollama · local only' : 'Local-first runtime'}</span><GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" onClick={() => void window.cortex.openProject()}>Project ↗</GlassButton></div></header>
-        {view === 'chat' ? <section className="chat-view">
-          <header className="chat-header"><div><p className="eyebrow">PRIVATE BY DEFAULT · RUNNING ON THIS DEVICE</p><h1>{selectedId ? conversations.find((item) => item.id === selectedId)?.title ?? 'Conversation' : 'Start a conversation'}</h1></div><label className="model-picker">LOCAL MODEL<select value={selectedModel} onChange={async (event) => { const model = event.target.value; defaultModelInitialized.current = true; if (selectedId) { try { await window.cortex.selectConversationModel(selectedId, model); } catch { setError('Could not select this model.'); return; } } setSelectedModel(model); }} disabled={!ollama?.models.length || generating}><option value="llama3.2:3b" disabled={!ollama?.models.includes('llama3.2:3b')}>Choose installed model</option>{ollama?.models.filter((model) => /llama/i.test(model)).map((model) => <option key={model} value={model}>{model}</option>)}{ollama?.models.filter((model) => !/llama/i.test(model)).map((model) => <option key={model} value={model}>{model} · local</option>)}</select></label></header>
+        <header className="windowbar"><span>{view === 'chat' ? 'Local conversation' : view === 'agent' ? 'Agent planning' : view === 'tasks' ? 'Task board' : view === 'files' ? 'Permitted files' : 'Personal workspace'}</span><div className="window-actions"><span className="privacy"><i className={ollama?.running ? 'online' : ''} /> {ollama?.running ? 'Ollama · local only' : 'Local-first runtime'}</span><GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" onClick={() => void window.cortex.openProject()}>Project ↗</GlassButton></div></header>
+        {view === 'chat' || view === 'agent' ? <section className="chat-view">
+          <header className="chat-header">
+            <div><p className="eyebrow">{view === 'agent' ? 'LOCAL MODEL · PROPOSE AND REVIEW TASK STEPS' : 'PRIVATE BY DEFAULT · RUNNING ON THIS DEVICE'}</p><h1>{selectedId ? conversations.find((item) => item.id === selectedId)?.title ?? 'Conversation' : view === 'agent' ? 'Plan local work.' : 'Start a conversation'}</h1></div>
+            <div className="chat-model-actions">
+              <GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" disabled={!selectedId || !messages.some((message) => message.role === 'user') || generating || planning || !ollama?.running} onClick={() => void createAgentPlan()}>{planning ? 'Planning…' : 'Plan steps'}</GlassButton>
+              <label className="model-picker">LOCAL MODEL<select value={selectedModel} onChange={async (event) => { const model = event.target.value; defaultModelInitialized.current = true; if (selectedId) { try { await window.cortex.selectConversationModel(selectedId, model); } catch { setError('Could not select this model.'); return; } } setSelectedModel(model); }} disabled={!ollama?.models.length || generating || planning}><option value="llama3.2:3b" disabled={!ollama?.models.includes('llama3.2:3b')}>Choose installed model</option>{ollama?.models.filter((model) => /llama/i.test(model)).map((model) => <option key={model} value={model}>{model}</option>)}{ollama?.models.filter((model) => !/llama/i.test(model)).map((model) => <option key={model} value={model}>{model} · local</option>)}</select></label>
+            </div>
+          </header>
           {backend !== 'checking' && (!ollama?.running || !ollama.models.length) && <div className="setup-note"><b>{backend === 'offline' ? 'Start the CORTEX local backend first.' : !ollama?.running ? ollama?.installed ? 'Ollama is installed but not running.' : 'Ollama was not detected on PATH.' : 'Ollama is running, but no models are installed.'}</b><span>{backend === 'offline' ? 'Run npm run dev from the repository to start the backend and desktop app.' : <>Install or start Ollama, then pull a local model. Recommended for this device: <code>{ollama?.recommendedModel ?? 'llama3.2:3b'}</code> · run <code>ollama pull {ollama?.recommendedModel ?? 'llama3.2:3b'}</code> in your terminal. CORTEX will not download models automatically.</>}</span></div>}
           {error && <div className="chat-error" role="alert">{error}{retryPrompt && <button type="button" onClick={() => void sendContent(retryPrompt, true)}>Retry response</button>}</div>}
-          <div className="message-scroll" aria-live="polite">{messages.length === 0 && <div className="empty-chat"><span className="empty-orb">C</span><h2>What would you like to think through?</h2><p>Your messages stay in local conversation storage. Responses use the selected Ollama model on this machine.</p></div>}{messages.map((message) => <article className={`message ${message.role}`} key={message.id}><span className="message-role">{message.role === 'assistant' ? 'CORTEX' : 'YOU'}</span><p>{message.content}</p>{message.attachments?.map((attachment, index) => <div className="message-attachment" key={`${attachment.name}-${index}`}><span>LOCAL FILE</span><b>{attachment.name}</b></div>)}</article>)}{generating && <div className="thinking"><i /><i /><i /> Thinking locally…</div>}</div>
-          <div className="composer-area">{pendingAttachment && <div className="pending-attachment"><span>FILE CONTEXT</span><b>{pendingAttachment.name}</b><button type="button" onClick={() => setPendingAttachment(null)}>Remove</button></div>}<form className="composer" onSubmit={(event) => void sendMessage(event)}><textarea aria-label="Message CORTEX" placeholder={ollama?.running ? 'Ask anything…' : 'Start Ollama and install a model to chat'} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} disabled={!ollama?.running || generating} rows={2} />{generating ? <button type="button" className="stop-button" onClick={stopGeneration}>Stop response</button> : <button type="submit" className="send-button" disabled={!draft.trim() || !ollama?.running}>Send <span>↗</span></button>}</form></div>
+          <div className="message-scroll" aria-live="polite">
+            {agentPlan && <article className="agent-plan"><div className="agent-plan-heading"><span>PROPOSED PLAN</span><b>Review before acting</b></div><h2>{agentPlan.plan.title}</h2><p>{agentPlan.plan.summary}</p><small className="agent-plan-origin">Conversation: {conversations.find((conversation) => conversation.id === agentPlan.conversationId)?.title ?? 'Saved conversation'}</small><ol>{agentPlan.plan.steps.map((step, index) => <li key={`${index}-${step}`}>{step}</li>)}</ol><div className="agent-plan-actions"><GlassButton size="sm" material="tinted" className="bg-[#723CD6] text-white" disabled={savingPlan} onClick={() => void saveAgentPlan()}>{savingPlan ? 'Saving…' : 'Track these steps'}</GlassButton><span>Saving adds local task records only. It does not run commands or change files.</span></div></article>}
+            {messages.length === 0 && <div className="empty-chat"><span className="empty-orb">C</span><h2>What would you like to think through?</h2><p>Your messages stay in local conversation storage. Responses use the selected Ollama model on this machine.</p></div>}
+            {messages.map((message) => <article className={`message ${message.role}`} key={message.id}><span className="message-role">{message.role === 'assistant' ? 'CORTEX' : 'YOU'}</span><p>{message.content}</p>{message.attachments?.map((attachment, index) => <div className="message-attachment" key={`${attachment.name}-${index}`}><span>LOCAL FILE</span><b>{attachment.name}</b></div>)}</article>)}
+            {generating && <div className="thinking"><i /><i /><i /> Thinking locally…</div>}
+          </div>
+          <div className="composer-area">{pendingAttachment && <div className="pending-attachment"><span>FILE CONTEXT</span><b>{pendingAttachment.name}</b><button type="button" onClick={() => setPendingAttachment(null)}>Remove</button></div>}<form className="composer" onSubmit={(event) => void sendMessage(event)}><textarea aria-label="Message CORTEX" placeholder={ollama?.running ? 'Ask anything…' : 'Start Ollama and install a model to chat'} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} disabled={!ollama?.running || generating || planning} rows={2} />{generating ? <button type="button" className="stop-button" onClick={stopGeneration}>Stop response</button> : <button type="submit" className="send-button" disabled={!draft.trim() || !ollama?.running || planning}>Send <span>↗</span></button>}</form></div>
           <p className="chat-footnote">Local inference through Ollama · Attached file text is saved with this conversation</p>
         </section> : view === 'tasks' ? <section className="tasks-view">
           <header className="tasks-header"><div><p className="eyebrow">PERSISTENT LOCAL WORK</p><h1>Task board.</h1></div><GlassButton size="md" material="tinted" className="bg-[#723CD6] text-white" onClick={() => void createTask()}>Create task</GlassButton></header>
-          <p className="task-intro">Track work states and notes locally. Tasks on this board do not run commands or change files.</p>
+          <p className="task-intro">Track manual work or saved Agent plan steps. Tasks on this board do not run commands or change files.</p>
           {taskError && <p className="task-error" role="alert">{taskError}</p>}
           {tasks.length ? <div className="task-list">{tasks.map((task) => <article className="task-card" key={task.id}>
             <div className="task-card-meta"><span className={`task-state ${task.state}`}>{task.state}</span><time dateTime={task.updatedAt}>Updated {new Date(task.updatedAt).toLocaleString()}</time></div>

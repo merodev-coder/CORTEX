@@ -61,6 +61,37 @@ export class TaskService {
     return task;
   }
 
+  async createMany(descriptions: string[], conversationId: string | null = null): Promise<TaskRecord[]> {
+    if (descriptions.length < 1 || descriptions.length > 12) throw new Error('A task batch must contain 1 to 12 tasks');
+    if (conversationId) {
+      const [conversation] = await this.db.select({ id: conversations.id }).from(conversations).where(eq(conversations.id, conversationId)).limit(1);
+      if (!conversation) throw new TaskConversationNotFoundError();
+    }
+    const now = Date.now();
+    const records = descriptions.map((description, index) => {
+      const createdAt = new Date(now - index);
+      return {
+        id: randomUUID(),
+        conversationId,
+        description,
+        state: 'pending' as const,
+        result: null,
+        errorCode: null,
+        startedAt: null,
+        finishedAt: null,
+        createdAt,
+        updatedAt: createdAt,
+      };
+    });
+    const inserted = await this.db.insert(tasks).values(records).returning();
+    const byId = new Map(inserted.map((record) => [record.id, record]));
+    return records.map((record) => {
+      const saved = byId.get(record.id);
+      if (!saved) throw new Error('A planned task was not returned after insert');
+      return saved;
+    });
+  }
+
   async list(): Promise<TaskRecord[]> {
     return this.db.select().from(tasks).orderBy(desc(tasks.updatedAt), desc(tasks.createdAt));
   }

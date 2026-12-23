@@ -14,6 +14,8 @@ The user can explicitly attach the currently open text file to a chat message. C
 
 Never execute unrestricted model-generated shell text. Expose narrow tools with validated arguments, explicit working directories, bounded output, timeouts, cancellation, and policy checks. High-impact actions require user approval.
 
+Agent planning returns schema-validated text only. Saving a plan creates pending task records; no generated step is passed to a command or filesystem tool.
+
 ## Credentials and logs
 
 Store provider keys using OS-protected credential storage. Redact secrets from errors and logs. Keep local audit logs useful without recording unnecessary prompt or file contents.

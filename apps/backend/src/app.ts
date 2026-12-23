@@ -7,6 +7,8 @@ import { registerProviderRoutes } from './providers/provider-routes.js';
 import type { AIProvider } from './providers/provider.js';
 import { registerConversationRoutes } from './conversations/conversation-routes.js';
 import type { ConversationService } from './conversations/conversation-service.js';
+import { registerAgentRoutes } from './agent/agent-routes.js';
+import type { AgentPlanner } from './agent/agent-planner.js';
 
 const healthResponse = z.object({
   status: z.literal('ok'),
@@ -14,7 +16,7 @@ const healthResponse = z.object({
   version: z.string(),
 });
 
-export function buildApp(options: { tasks?: TaskService; ollama?: AIProvider; conversations?: ConversationService; apiToken?: string } = {}): FastifyInstance {
+export function buildApp(options: { tasks?: TaskService; ollama?: AIProvider; conversations?: ConversationService; planner?: AgentPlanner; apiToken?: string } = {}): FastifyInstance {
   const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' } });
 
   const apiToken = options.apiToken;
@@ -44,6 +46,7 @@ export function buildApp(options: { tasks?: TaskService; ollama?: AIProvider; co
   if (options.tasks) void registerTaskRoutes(app, options.tasks);
   if (options.ollama) void registerProviderRoutes(app, options.ollama);
   if (options.ollama && options.conversations) void registerConversationRoutes(app, options.conversations, options.ollama);
+  if (options.planner) void registerAgentRoutes(app, options.planner);
 
   return app;
 }

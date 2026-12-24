@@ -26,7 +26,9 @@ for (const firstLaunch of [true, false]) {
     const overlay = (p)=>p.url().endsWith('#quick');
     const panel = await findWindow(overlay);
     await panel.locator('.quick canvas.strings').waitFor({timeout:10000});
-    await panel.keyboard.press('Escape');
+    const closed=panel.waitForEvent('close',{timeout:5000});
+    await panel.keyboard.press('Escape').catch(error=>{if(!panel.isClosed())throw error});
+    await closed;
     await page.bringToFront();
     console.log('Character opened voice panel');
     const sidebar = (name) => page.getByRole('button', {name, exact:true});

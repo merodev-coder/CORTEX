@@ -86,3 +86,6 @@ body.character .pet{display:grid;place-items:center;cursor:grab;touch-action:non
   @keyframes idle{to{transform:scaleY(.96)}}
   @keyframes hop{to{transform:translateY(-6px)}}
 }
+body.character .pet{border:0!important;outline:none!important}
+body.character .pet:focus-visible{outline:2px solid #dcf64c!important}
+

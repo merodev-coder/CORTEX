@@ -10,6 +10,12 @@ Users grant access to specific workspace roots through the native desktop folder
 
 The user can explicitly attach the currently open text file to a chat message. CORTEX stores that attachment with the local conversation and includes it in the selected local model's prompt as untrusted reference data. It does not grant the model general workspace browsing or write access.
 
+## Quick panel and compatible endpoints
+
+The floating panel accepts speech or typed requests. Local recognition requires Windows microphone access. External mode waits for Send. API keys are held in process memory for the session. Only connect to trusted destinations. Endpoint changes require a native prompt. Remote requests use HTTPS and reject redirects. Chat data remains in the local conversation database and the provider can retain submitted content under its own policies.
+
+The quick panel validates every proposed command against a fixed schema. It can launch Paint, trace a predefined cat or create a new folder with limited text files under a granted workspace. Review the native confirmation before approving. File writes can partially succeed. Pointer control depends on Paint focus and canvas detection. Press Escape to interrupt drawing.
+
 ## Commands and tools
 
 Never execute unrestricted model-generated shell text. Expose narrow tools with validated arguments, explicit working directories, bounded output, timeouts, cancellation, and policy checks. High-impact actions require user approval.

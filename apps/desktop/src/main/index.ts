@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { WorkspaceFileService } from './workspaces.js';
 import { WorkspaceInspectionService, workspaceInspectionCommands } from './workspace-inspections.js';
 
-const backendOrigin = 'http://127.0.0.1:4317';
+let backendOrigin = 'http://127.0.0.1:4317';
 const backendTokenPath = join(getCortexDataDirectory(), 'desktop-api-token');
 const streamControllers = new Map<string, AbortController>();
 const agentOperationControllers = new Map<string, AbortController>();
@@ -78,7 +78,7 @@ async function backendJson(path: string, init?: RequestInit, timeoutMs = 10_000)
   const headers = await backendHeaders(init?.headers);
   const timeout = AbortSignal.timeout(timeoutMs);
   const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
-  const response = await fetch(`${backendOrigin}${path}`, { ...init, headers, signal });
+  const response = await fetch(`${backendOrigin}${path}`, { ...init, redirect:'error', headers, signal });
   const payload: unknown = response.status === 204 ? null : await response.json();
   if (!response.ok) {
     const record = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {};
@@ -403,9 +403,28 @@ else app.whenReady().then(async () => {
   });
   if (app.isPackaged) {
     const backend = utilityProcess.fork(join(app.getAppPath(),'backend/dist/main.js'),[],{
-      serviceName:'CORTEX local backend', env:{...process.env,PORT:'4317'}
+      serviceName:'CORTEX local backend', env:{...process.env,PORT:'0'}
     });
+    // Only talk to this launch's backend, even during an immediate restart.
     let quitting = false;
+    const ready = await new Promise<boolean>(resolve=>{
+      const timeout=setTimeout(()=>resolve(false),20000);
+      backend.once('exit',()=>{clearTimeout(timeout);resolve(false)});
+      backend.once('message',(data:unknown)=>{
+        clearTimeout(timeout);
+        const boot=z.object({port:z.number().int().min(1).max(65535),apiToken:z.string().regex(/^[A-Za-z0-9_-]{43}$/)}).safeParse(data);
+        if(!boot.success) return resolve(false);
+        backendOrigin='http://127.0.0.1:'+boot.data.port;
+        cachedApiToken=boot.data.apiToken;
+        resolve(true);
+      });
+    });
+    if(!ready){
+      backend.kill();
+      dialog.showErrorBox('Cortex could not start','The local backend did not become ready. Close Cortex and retry.');
+      app.quit();
+      return;
+    }
     app.once('before-quit',()=>{quitting=true;backend.kill()});
     backend.once('exit',()=>{
       if (!quitting) {
@@ -418,7 +437,7 @@ else app.whenReady().then(async () => {
     callback({
       responseHeaders: {
         ...details.responseHeaders,
-        'Content-Security-Policy': ["default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:4317; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"]
+        'Content-Security-Policy': ["default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"]
       },
     });
   });

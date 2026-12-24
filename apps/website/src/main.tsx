@@ -9,30 +9,42 @@ import '@fontsource-variable/inter/wght-italic.css';
 import './index.css';
 
 gsap.registerPlugin(ScrollTrigger);
-const github = 'https://github.com/merodev-coder/CORTEX';
+import { github, installerUrl } from './windows-release';
 const sections = ['Overview','Shortcuts','Privacy'];
 
 function Download() {
   const dialog = useRef<HTMLDialogElement>(null);
   const [status, setStatus] = useState('');
+  const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   async function download() {
+    setDownloadUrl(null);
     dialog.current?.showModal();
     setStatus('Looking for the latest Windows release…');
     try {
       const response = await fetch('/api/windows', { signal: AbortSignal.timeout(7000) });
-      if (!response.ok) throw new Error();
-      const { url } = await response.json();
+      let url: string | null;
+      if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
+        ({ url } = await response.json());
+      } else {
+        // Static hosts may return a 404 or serve index.html for the API path.
+        const latest = await fetch('https://api.github.com/repos/merodev-coder/CORTEX/releases/latest', {
+          signal: AbortSignal.timeout(7000), redirect: 'error'
+        });
+        if (!latest.ok && latest.status !== 404) throw new Error();
+        url = latest.ok ? installerUrl(await latest.json()) : null;
+      }
       if (!url) return setStatus('The Windows build hasn’t been published yet. You can run CORTEX from source in the meantime.');
       if (typeof url !== 'string' || !url.startsWith(github+'/releases/download/')) throw new Error();
       if (dialog.current?.open) {
-        dialog.current.close();
-        location.assign(url);
+        setStatus('Windows x64 · Unsigned preview. Windows may block installation. Local chat requires Ollama and a model.');
+        setDownloadUrl(url);
       }
     } catch { setStatus('Couldn’t check for a Windows build. Check GitHub Releases directly.'); }
   }
   return <>
     <button className="download" onClick={download}><svg viewBox="0 0 22 22" width="23" aria-hidden="true"><path fill="currentColor" d="M0 0h10v10H0zM12 0h10v10H12zM0 12h10v10H0zM12 12h10v10H12z"/></svg>Download for Windows</button>
     <dialog ref={dialog} aria-label="Windows download"><h2>CORTEX for Windows</h2><p role="status">{status}</p>
+      {downloadUrl && <p><a className="download" href={downloadUrl}>Download installer ↓</a></p>}
       <a href={github+'/releases'}>Releases ↗</a> · <a href={github+'#development'}>Setup guide ↗</a>
       <GlassButton onClick={()=>dialog.current?.close()} material="tinted" className="bg-[#dcf64c] text-black">Close</GlassButton>
     </dialog>

@@ -25,6 +25,8 @@ em,.copy>a{color:var(--lime)}
 dialog{margin:auto;width:min(92vw,440px);padding:32px;border:1px solid #ffffff44;border-radius:22px;background:#16183b;color:inherit}
 dialog h2{font-size:25px;font-weight:800}
 dialog p{margin:20px 0}
+dialog a.download{display:inline-flex;max-width:100%;font-size:16px;padding:12px 16px;color:var(--ink)}
+dialog a.download:hover{background:var(--ivory,#f6f3e9)}
 dialog button{display:flex!important;margin-top:24px}
 dialog::backdrop{background:#040618bb;backdrop-filter:blur(8px)}
 .voice,.keys,.seal{position:absolute;right:-5%;width:69%;height:86%;display:grid;place-items:center;pointer-events:none}

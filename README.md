@@ -11,7 +11,9 @@ The project has two deliverables:
 
 ## Project status
 
-CORTEX is in development. No public Windows release is available yet.
+Download the [Windows x64 preview](https://github.com/merodev-coder/CORTEX/releases/latest). This build is unsigned and Windows may block installation. The installer includes the local backend. Ollama and model files are separate.
+
+After setup, local chat, task storage and workspace tools can run without Wi-Fi or an API key. The desktop backend listens only on this PC. The website is a separate download page and never needs access to desktop data.
 
 ## Planned stack
 
@@ -32,11 +34,13 @@ CORTEX is in development. No public Windows release is available yet.
 
 ## Development
 
-The website, desktop shell, and backend foundation are in place. The backend includes an optional local Ollama adapter and API routes. The Agent currently supports reviewed plans, create-only workspace file drafts, and approved read-only Git inspections; broader agent execution and external providers remain under development. Start the local development stack with `npm run dev` after installing dependencies. See [DEVELOPMENT.md](DEVELOPMENT.md) for the workflow and prerequisites.
+The website, desktop shell, and backend foundation are in place. The backend includes an optional local Ollama adapter and API routes. The Agent supports reviewed plans, sequential local drafts, create-only workspace file proposals and approved read-only Git inspections. Choose **Draft all steps** after reviewing a plan. Each step uses the previous draft as context and saves its text on the task board. Stop drafting to leave later steps pending. Drafts cannot run commands, change files or publish content. Start the local development stack with `npm run dev` after installing dependencies. See [DEVELOPMENT.md](DEVELOPMENT.md) for the workflow and prerequisites.
 
 ### Website
 
 Use Node 22.18+ and run `npm run dev:website`. For production, run `npm run build:website` then `npm start -w @cortex/website` (loopback port 4173). The website server handles `GET /api/windows` independently of the desktop backend. On a download request it checks the latest public GitHub release for a CORTEX Windows asset and caches the result for five minutes. Before a release exists, visitors get setup instructions. The listening animation is a visual demonstration with no microphone access.
+
+For static hosting, run `npm ci` and `npm run build:website` from the repository root with Node 22.18+ and publish the contents of `apps/website/dist` at the domain root. The download dialog can look up the installer directly on GitHub when the local API route returns a 404 or HTML. Allow connections to https://api.github.com in the host's content security policy. For a Node host, use the same build and start with `npm start -w @cortex/website`. Set `HOST=0.0.0.0` and the assigned `PORT` for a container behind a public HTTPS proxy. Keep the desktop backend private.
 
 ### Local LLaMA chat
 
@@ -45,7 +49,7 @@ Use Node 22.18+ and run `npm run dev:website`. For production, run `npm run buil
 3. Run `npm install`, then `npm run dev` from this repository.
 4. Choose **Chat**, select an installed model, and start a conversation. Conversations are stored in local SQLite and are restored when the app reopens.
 
-The Ollama model status and streaming conversation flow are implemented. The live Ollama workflow could not be exercised in this environment because Ollama is not installed here; automated tests cover the local provider stream and conversation persistence with a deterministic provider fixture.
+The Ollama model status and streaming conversation flow are implemented. With Ollama running and the default model installed, run `npm run build:backend` then `node apps/backend/live-llama.mjs` for a live chat, planning and drafting check using an in-memory database.
 
 ### Windows desktop
 

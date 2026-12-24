@@ -1,3 +1,4 @@
+import { installerUrl } from './src/windows-release.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 const repo = 'merodev-coder/CORTEX';
@@ -10,10 +11,7 @@ async function lookup() {
   });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error('Release service unavailable');
-  const release = await response.json() as { tag_name: string; assets: { name: string; size: number; state: string }[] };
-  if (!/^[\w.-]+$/.test(release.tag_name)) return null;
-  const file = release.assets.find(a => a.state === 'uploaded' && a.size > 0 && /^cortex[\w.-]*(setup|win|x64)[\w.-]*\.(exe|msi|zip)$/i.test(a.name));
-  return file ? 'https://github.com/' + repo + '/releases/download/' + release.tag_name + '/' + file.name : null;
+  return installerUrl(await response.json());
 }
 
 export async function releases(req: IncomingMessage, res: ServerResponse, next: () => void) {

@@ -24,7 +24,7 @@ export function Activation() {
   return <div className="activation">
     <h1>Desktop companion</h1>
     <GlassButton onClick={async()=>setVisible(await window.cortex.friendVisible(!visible))}>{visible?'Hide character':'Show character'}</GlassButton>
-    <p>While Backsol is running, click the character or use your shortcut to open a listening panel at the top of the screen. Local requests can run after one phrase. API requests wait for Send. Escape closes the panel.</p>
+    <p>While Pixel is running, click the character or use your shortcut to open a listening panel at the top of the screen. Local requests can run after one phrase. API requests wait for Send. Escape closes the panel.</p>
     <div>
       <GlassSelect label={<span className="text-white">Shortcut</span>} disabled={busy} value={custom?'custom':value} onValueChange={v=>{if(v)setValue(v);setMessage('')}} options={[{"value":"alt","label":"Double-tap left Alt"},{"value":"mouse4","label":"Mouse side button 1"},{"value":"mouse5","label":"Mouse side button 2"},{"value":"custom","label":"Custom keyboard shortcut"},{"value":"off","label":"No shortcut"}]}/>
     </div>
@@ -35,7 +35,7 @@ export function Activation() {
         if (!/^[a-z0-9]$/i.test(event.key) || !(event.ctrlKey || event.altKey || event.shiftKey)) return;
         setValue([event.ctrlKey?'Ctrl':'',event.altKey?'Alt':'',event.shiftKey?'Shift':'',event.key.toUpperCase()].filter(Boolean).join('+'));
       }}/>}
-    <p>{custom?'Global shortcuts may override commands in other apps.':value==='off'?'Use the taskbar to return to Backsol.':'Windows may also pass this input to the foreground app.'}</p>
+    <p>{custom?'Global shortcuts may override commands in other apps.':value==='off'?'Use the taskbar to return to Pixel.':'Windows may also pass this input to the foreground app.'}</p>
     <GlassButton material="tinted" className="accent" disabled={busy || !value || value===current || value==='custom'} onClick={()=>void save()}>Save changes</GlassButton>
     <p role="status">{message}</p>
   </div>

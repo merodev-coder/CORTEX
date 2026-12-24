@@ -4,7 +4,7 @@ $setup = (Get-Item -LiteralPath $Installer).FullName
 $build = Split-Path -Parent $setup
 $target = Join-Path $build ("install check " + [guid]::NewGuid())
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\merodev-coder.CORTEX_is1'
-if (Test-Path -LiteralPath $key) { throw 'Backsol already installed. Use a clean account for verification.' }
+if (Test-Path -LiteralPath $key) { throw 'Pixel already installed. Use a clean account for verification.' }
 $expected = (Get-Content -LiteralPath "$setup.sha256" -Raw).Split(' ')[0]
 if ((Get-FileHash -LiteralPath $setup).Hash -ne $expected) { throw 'Installer checksum mismatch' }
 
@@ -20,18 +20,18 @@ try {
     $registration = Get-ItemProperty -LiteralPath $key
     if ($registration.InstallLocation.TrimEnd('\') -ne $target) { throw 'Incorrect install location' }
     foreach ($file in @(
-        'Backsol.exe', 'resources\app\out\main\index.js',
+        'Pixel.exe', 'resources\app\out\main\index.js',
         'resources\app\out\renderer\index.html', 'resources\app\out\native\WindowsInput.exe',
         'resources\app\backend\dist\main.js', 'resources\app\backend\drizzle\meta\_journal.json',
         'resources\app\node_modules\@libsql\win32-x64-msvc\index.node'
     )) {
-        $source = Get-FileHash -LiteralPath (Join-Path "$build\Backsol" $file)
+        $source = Get-FileHash -LiteralPath (Join-Path "$build\Pixel" $file)
         $installed = Get-FileHash -LiteralPath (Join-Path $target $file)
         if ($installed.Hash -ne $source.Hash) { throw "Incorrect installed file $file" }
     }
-    Write-Output "Verified Backsol $($registration.DisplayVersion) installation and installed file hashes."
+    Write-Output "Verified Pixel $($registration.DisplayVersion) installation and installed file hashes."
     if ($env:GITHUB_ACTIONS -eq 'true') {
-        node "$PSScriptRoot/verify-runtime.mjs" "$target/Backsol.exe"
+        node "$PSScriptRoot/verify-runtime.mjs" "$target/Pixel.exe"
         if ($LASTEXITCODE -ne 0) { throw 'Installed runtime check failed' }
     }
 } finally {

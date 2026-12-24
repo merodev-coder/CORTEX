@@ -27,18 +27,18 @@ jobs:
       - name: Verify installation and removal
         shell: pwsh
         run: |
-          $setup = Get-Item 'release/windows-*/Backsol-Setup-*-x64.exe'
+          $setup = Get-Item 'release/windows-*/Pixel-Setup-*-x64.exe'
           ./apps/desktop/verify-installer.ps1 -Installer $setup.FullName
       - uses: actions/upload-artifact@v4
         with:
-          name: Backsol-Setup-x64
+          name: Pixel-Setup-x64
           path: |
-            release/windows-*/Backsol-Setup-*-x64.exe
-            release/windows-*/Backsol-Setup-*-x64.exe.sha256
+            release/windows-*/Pixel-Setup-*-x64.exe
+            release/windows-*/Pixel-Setup-*-x64.exe.sha256
           compression-level: 0
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: Backsol-win-x64
-          path: release/windows-*/Backsol-win-x64.zip
+          name: Pixel-win-x64
+          path: release/windows-*/Pixel-win-x64.zip
           if-no-files-found: error

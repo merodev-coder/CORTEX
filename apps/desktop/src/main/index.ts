@@ -10,7 +10,7 @@ import { WorkspaceFileService } from './workspaces.js';
 import { WorkspaceInspectionService, workspaceInspectionCommands } from './workspace-inspections.js';
 
 let backendOrigin = 'http://127.0.0.1:4317';
-const backendTokenPath = join(getBacksolDataDirectory(), 'desktop-api-token');
+const backendTokenPath = join(getPixelDataDirectory(), 'desktop-api-token');
 const streamControllers = new Map<string, AbortController>();
 const agentOperationControllers = new Map<string, AbortController>();
 let cachedApiToken: string | undefined;
@@ -57,7 +57,7 @@ const workspaceInspectionInput = z.object({
   command: z.enum(['git_status', 'git_diff_stat', 'git_diff', 'git_staged_diff', 'git_recent']),
 }).strict();
 
-function getBacksolDataDirectory(): string {
+function getPixelDataDirectory(): string {
   if (process.platform === 'win32') return join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'CORTEX');
   if (process.platform === 'darwin') return join(homedir(), 'Library', 'Application Support', 'CORTEX');
   return join(process.env.XDG_DATA_HOME ?? join(homedir(), '.local', 'share'), 'CORTEX');
@@ -108,7 +108,7 @@ function registerBackendHandlers(workspaces: WorkspaceFileService, inspections: 
   });
   ipcMain.handle('provider:ollama-status', () => backendJson('/providers/ollama/status'));
   ipcMain.handle('provider:configure', async (event, input: unknown) => {
-    if (event.senderFrame !== event.sender.mainFrame || !BrowserWindow.fromWebContents(event.sender)?.isFocused()) throw new Error('Focus Backsol');
+    if (event.senderFrame !== event.sender.mainFrame || !BrowserWindow.fromWebContents(event.sender)?.isFocused()) throw new Error('Focus Pixel');
     const config = z.object({url:z.string().url().max(2048),model:z.string().min(1).max(128),key:z.string().max(4096),consent:z.literal(true)}).strict().nullable().parse(input);
     if (config) {
       const endpoint = new URL(config.url);
@@ -249,7 +249,7 @@ function registerBackendHandlers(workspaces: WorkspaceFileService, inspections: 
   });
   ipcMain.handle('workspace:list', () => workspaces.listWorkspaces().map(({ id, name }) => ({ id, name })));
   ipcMain.handle('workspace:choose', async () => {
-    const result = await dialog.showOpenDialog({ title: 'Choose a Backsol workspace', properties: ['openDirectory', 'createDirectory'] });
+    const result = await dialog.showOpenDialog({ title: 'Choose a Pixel workspace', properties: ['openDirectory', 'createDirectory'] });
     const directory = result.filePaths[0];
     if (result.canceled || !directory) return null;
     const { id, name } = await workspaces.grantDirectory(directory);
@@ -287,7 +287,7 @@ function registerBackendHandlers(workspaces: WorkspaceFileService, inspections: 
     const confirmation = await dialog.showMessageBox({
       type: 'warning', title: 'Create proposed file?',
       message: `Create “${parsed.data.path}” in ${grant.name}?`,
-      detail: 'Backsol will create a new file with the reviewed contents. Existing files will not be overwritten.',
+      detail: 'Pixel will create a new file with the reviewed contents. Existing files will not be overwritten.',
       buttons: ['Cancel', 'Create file'], defaultId: 0, cancelId: 0, noLink: true,
     });
     if (confirmation.response !== 1) return { cancelled: true };
@@ -303,7 +303,7 @@ function registerBackendHandlers(workspaces: WorkspaceFileService, inspections: 
     const confirmation = await dialog.showMessageBox({
       type: 'question', title: 'Run read-only Git inspection?',
       message: `Run “${definition.display}” in ${grant.name}?`,
-      detail: 'Backsol will run this fixed Git inspection without a shell. It will not run project scripts or modify workspace files.',
+      detail: 'Pixel will run this fixed Git inspection without a shell. It will not run project scripts or modify workspace files.',
       buttons: ['Cancel', 'Run inspection'], defaultId: 0, cancelId: 0, noLink: true,
     });
     if (confirmation.response !== 1) return { cancelled: true };
@@ -348,7 +348,7 @@ async function createWindow(): Promise<void> {
     height: 920,
     minWidth: 900,
     minHeight: 640,
-    title: 'Backsol',
+    title: 'Pixel',
     icon: join(import.meta.dirname,'../native/friend.ico'),
     backgroundColor: '#090c20',
     autoHideMenuBar: true,
@@ -405,7 +405,7 @@ else app.whenReady().then(async () => {
   });
   if (app.isPackaged) {
     const backend = utilityProcess.fork(join(app.getAppPath(),'backend/dist/main.js'),[],{
-      serviceName:'Backsol local backend', env:{...process.env,PORT:'0'}
+      serviceName:'Pixel local backend', env:{...process.env,PORT:'0'}
     });
     // Only talk to this launch's backend, even during an immediate restart.
     let quitting = false;
@@ -423,14 +423,14 @@ else app.whenReady().then(async () => {
     });
     if(!ready){
       backend.kill();
-      dialog.showErrorBox('Backsol could not start','The local backend did not become ready. Close Backsol and retry.');
+      dialog.showErrorBox('Pixel could not start','The local backend did not become ready. Close Pixel and retry.');
       app.quit();
       return;
     }
     app.once('before-quit',()=>{quitting=true;backend.kill()});
     backend.once('exit',()=>{
       if (!quitting) {
-        dialog.showErrorBox('Backsol backend stopped','Close other Backsol backend processes and restart the app.');
+        dialog.showErrorBox('Pixel backend stopped','Close other Pixel backend processes and restart the app.');
         app.quit();
       }
     });

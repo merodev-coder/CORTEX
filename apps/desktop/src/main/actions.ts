@@ -48,7 +48,7 @@ export function registerActions(workspaces:WorkspaceFileService, request:(path:s
       if(!checked.success) return 'Unsupported action or unsafe filename. Nothing was run.';
       const plan=checked.data;
       if(plan.action==='reply') return plan.text;
-      if(win.isDestroyed() || !win.isFocused()) return 'Cancelled when Backsol lost focus.';
+      if(win.isDestroyed() || !win.isFocused()) return 'Cancelled when Pixel lost focus.';
       if(plan.action==='paint'){
         const confirm=await dialog.showMessageBox(win,{type:'question',buttons:['Cancel','Open Paint'],defaultId:0,cancelId:0,
           message:plan.cat?'Trace a cat in a new Paint document?':'Open Microsoft Paint?',

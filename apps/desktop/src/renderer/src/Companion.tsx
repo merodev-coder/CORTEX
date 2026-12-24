@@ -86,7 +86,7 @@ export function Quick(){
     return ()=>{off();window.removeEventListener('keydown',close);window.removeEventListener('focus',start)};
   },[]);
   return <section className="quick">
-    <header><i className="sprite"/><strong>{waiting?'Working…':listening?'Listening…':'Backsol'}</strong>
+    <header><i className="sprite"/><strong>{waiting?'Working…':listening?'Listening…':'Pixel'}</strong>
       <VoiceStrings level={level} live={listening&&!waiting}/>
       <GlassButton size="sm" onClick={()=>window.cortex.dismiss()}>Close</GlassButton></header>
     <form onSubmit={e=>{e.preventDefault();void run(text)}}>

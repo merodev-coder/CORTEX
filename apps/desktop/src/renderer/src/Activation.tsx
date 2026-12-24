@@ -24,7 +24,7 @@ export function Activation() {
   return <div className="activation">
     <h1>Desktop companion</h1>
     <GlassButton onClick={async()=>setVisible(await window.cortex.friendVisible(!visible))}>{visible?'Hide character':'Show character'}</GlassButton>
-    <p>While Pixel is running, click the character or use your shortcut to open a listening panel at the top of the screen. Local requests can run after one phrase. API requests wait for Send. Escape closes the panel.</p>
+    <p>Click Pixel or use your shortcut to speak. Check the words beside Pixel, then press Enter to send. Escape cancels. Drag Pixel to move him.</p>
     <div>
       <GlassSelect label={<span className="text-white">Shortcut</span>} disabled={busy} value={custom?'custom':value} onValueChange={v=>{if(v)setValue(v);setMessage('')}} options={[{"value":"alt","label":"Double-tap left Alt"},{"value":"mouse4","label":"Mouse side button 1"},{"value":"mouse5","label":"Mouse side button 2"},{"value":"custom","label":"Custom keyboard shortcut"},{"value":"off","label":"No shortcut"}]}/>
     </div>

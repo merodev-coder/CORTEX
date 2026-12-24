@@ -15,27 +15,7 @@ let busy = false;
 export async function registerActivation(window: BrowserWindow, preload:string, html:string) {
   const settings = join(app.getPath('userData'),'activation.txt');
   const position = join(app.getPath('userData'),'character-position.json');
-  let quick: BrowserWindow | undefined;
-  const wake = async () => {
-    if (window.isDestroyed()) return;
-    if (quick && !quick.isDestroyed()) {quick.close(); return;}
-    const area=screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-    const width=Math.min(680,area.width-24);
-    const panel=quick=new BrowserWindow({
-      x:Math.round(area.x+(area.width-width)/2),y:area.y+12,width,height:342,
-      frame:false,transparent:true,show:false,alwaysOnTop:true,skipTaskbar:true,resizable:false,
-      webPreferences:{preload,contextIsolation:true,nodeIntegration:false,sandbox:true,webgl:false}
-    });
-    panel.webContents.setWindowOpenHandler(()=>({action:'deny'}));
-    panel.webContents.on('will-navigate',event=>event.preventDefault());
-    panel.on('blur',()=>recording?.kill());
-    panel.once('closed',()=>{recording?.kill();quick=undefined;});
-    try {
-      if(!app.isPackaged && process.env.ELECTRON_RENDERER_URL) await panel.loadURL(process.env.ELECTRON_RENDERER_URL+'#quick');
-      else await panel.loadFile(html,{hash:'quick'});
-      if (!panel.isDestroyed()) {panel.show();panel.focus();}
-    } catch { if (!panel.isDestroyed()) panel.close(); }
-  };
+  let owner: BrowserWindow | undefined;
   const preference=join(app.getPath('userData'),'companion.txt');
   let visible=(await readFile(preference,'utf8').catch(()=>''))!=='hidden';
   const area=screen.getPrimaryDisplay().workArea;
@@ -57,18 +37,56 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
   });
   friend.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   friend.webContents.on('will-navigate',e=>e.preventDefault());
+  let anchor: Electron.Rectangle | undefined;
+  let restUntil=Date.now()+8000;
+  let remaining=0, direction=1;
+  let reducedMotion=false;
+  const pause=()=>{
+    if(remaining && !friend.isDestroyed())friend.webContents.send('friend:pose','idle');
+    remaining=0;
+    restUntil=Date.now()+8000+Math.random()*9000;
+  };
+  const closeSession=()=>{
+    if(owner===friend)recording?.kill();
+    if(!anchor || friend.isDestroyed())return;
+    friend.webContents.send('friend:session',null);
+    friend.setBounds({...anchor,...keepVisible(anchor)});
+    anchor=undefined;
+    if(!visible)friend.hide();
+    pause();
+  };
+  const wake=()=>{
+    if(friend.isDestroyed() || friend.webContents.isLoading())return;
+    if(anchor){closeSession();return}
+    pause();
+    anchor=friend.getBounds();
+    const area=screen.getDisplayMatching(anchor).workArea;
+    const left=anchor.x-area.x>area.width/2;
+    const x=left?anchor.x-300:anchor.x;
+    friend.setBounds({x,y:anchor.y,width:392,height:112});
+    friend.show();
+    friend.focus();
+    friend.webContents.send('friend:session',left?'left':'right');
+  };
+  friend.on('blur',()=>{if(owner===friend)recording?.kill()});
   const reposition=()=>{
+    closeSession();
     if(!friend.isDestroyed())friend.setBounds(keepVisible(friend.getBounds()));
   };
   screen.on('display-removed',reposition);
   screen.on('display-metrics-changed',reposition);
-  friend.on('close',event=>{if(!window.isDestroyed()){event.preventDefault();friend.hide();visible=false}});
+  friend.on('close',event=>{if(!window.isDestroyed()){event.preventDefault();visible=false;closeSession();friend.hide()}});
   let drag: { x:number;y:number;left:number;top:number;moved:boolean } | undefined;
   const gesture=(e:Electron.IpcMainEvent,mode:string)=>{
-    if(friend.isDestroyed() || e.sender!==friend.webContents || !friend.isVisible())return;
+    if(friend.isDestroyed() || e.sender!==friend.webContents )return;
     const {x,y}=screen.getCursorScreenPoint();
     if(mode==='open'){void wake();return}
+    if(mode==='reduce'||mode==='animate'){reducedMotion=mode==='reduce';pause();return}
+    if(!friend.isVisible())return;
+    if(mode==='still'){pause();return}
     if(mode==='start'){
+      pause();
+      if(anchor){closeSession();return}
       const [left,top]=friend.getPosition();
       drag={x,y,left,top,moved:false};
     }else if(mode==='move' && drag){
@@ -92,7 +110,7 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
     if(typeof value==='boolean'){
       await writeFile(preference,value?'visible':'hidden');
       visible=value;
-      if(value)friend.showInactive();else friend.hide();
+      if(value)friend.showInactive();else {closeSession();friend.hide()}
     }
     return visible;
   });
@@ -101,7 +119,23 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
     const loaded=dev?friend.loadURL(dev+'#friend'):friend.loadFile(html,{hash:'friend'});
     void loaded.then(()=>{if(visible&&!friend.isDestroyed())friend.showInactive()}).catch(()=>{visible=false});
   });
-  const dismiss=(event:Electron.IpcMainEvent)=>{if(event.sender===quick?.webContents)quick.close()};
+  const walk=setInterval(()=>{
+    if(reducedMotion || friend.isDestroyed() || !friend.isVisible() || anchor || drag || recording || Date.now()<restUntil)return;
+    const here=friend.getBounds();
+    const cursor=screen.getCursorScreenPoint();
+    if(Math.abs(cursor.x-here.x-46)<98 && Math.abs(cursor.y-here.y-56)<100){pause();return}
+    if(!remaining){
+      const area=screen.getDisplayMatching(here).workArea;
+      direction=here.x-area.x<180?1:area.x+area.width-here.x<270?-1:Math.random()<.5?-1:1;
+      remaining=42+Math.floor(Math.random()*42);
+      friend.webContents.send('friend:pose',direction===1?'right':'left');
+    }
+    const next=keepVisible({x:here.x+2*direction,y:here.y});
+    friend.setPosition(next.x,next.y);
+    remaining--;
+    if(remaining===0 || next.x===here.x){friend.webContents.send('friend:pose','idle');pause()}
+  },40);
+  const dismiss=(event:Electron.IpcMainEvent)=>{if(event.sender===friend.webContents)closeSession()};
   ipcMain.on('quick:close',dismiss);
   const stop = () => {
     watcher?.kill();
@@ -149,25 +183,30 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
     finally {busy=false;}
   });
   ipcMain.handle('voice:start',event=>{
-    const owner=BrowserWindow.fromWebContents(event.sender);
-    if (process.platform!=='win32' || recording || !owner?.isFocused() || (owner!==window && owner!==quick) || event.senderFrame!==owner.webContents.mainFrame) throw new Error('Voice unavailable');
+    const source=BrowserWindow.fromWebContents(event.sender);
+    if (process.platform!=='win32' || recording || !source?.isFocused() || (source!==window && (source!==friend || !anchor)) || event.senderFrame!==source.webContents.mainFrame) throw new Error('Voice unavailable');
+    owner=source;
     return new Promise<string>((resolve,reject)=>{
       if(!friend.isDestroyed())friend.webContents.send('friend:listening',true);
       recording=execFile(native,['dictate'],{windowsHide:true,timeout:30000,maxBuffer:64000,encoding:'utf8'},(error,result)=>{
-        recording=undefined;
+        recording=undefined;owner=undefined;
         if(!friend.isDestroyed())friend.webContents.send('friend:listening',false);
-        if (error) reject(new Error('Dictation failed'));
+        if (error) reject(new Error(error.code===3?'Speech language missing':error.code===4?'Microphone unavailable':'Dictation stopped'));
         else resolve(result.trim().slice(0,16000));
       });
+      recording.stdin?.on('error',()=>undefined);
       if (recording.stderr) createInterface({input:recording.stderr}).on('line',line=>{
-        if (/^\d{1,3}$/.test(line) && !owner.isDestroyed()) {
-          owner.webContents.send('voice:level',Math.min(100,Number(line)));
+        if (/^\d{1,3}$/.test(line) && !source.isDestroyed()) {
+          source.webContents.send('voice:level',Math.min(100,Number(line)));
         }
       });
     });
   });
-  ipcMain.handle('voice:stop',()=>{recording?.kill()});
-  window.on('blur',()=>recording?.kill());
+  ipcMain.handle('voice:finish',event=>{
+    if(owner?.webContents===event.sender)recording?.stdin?.end('finish\n');
+  });
+  ipcMain.handle('voice:stop',event=>{if(owner?.webContents===event.sender)recording?.kill()});
+  window.on('blur',()=>{if(owner===window)recording?.kill()});
   window.once('closed',()=>{
     screen.removeListener('display-removed',reposition);
     screen.removeListener('display-metrics-changed',reposition);
@@ -175,9 +214,9 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
     ipcMain.removeListener('friend:gesture',gesture);
     ipcMain.removeHandler('friend:visible');
     if(!friend.isDestroyed())friend.destroy();
-    quick?.close();
+    clearInterval(walk);
     stop();
     recording?.kill();
-    for (const channel of ['activation:get','activation:set','voice:start','voice:stop']) ipcMain.removeHandler(channel);
+    for (const channel of ['activation:get','activation:set','voice:start','voice:stop','voice:finish']) ipcMain.removeHandler(channel);
   });
 }

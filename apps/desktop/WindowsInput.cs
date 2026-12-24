@@ -15,15 +15,32 @@ class WindowsInput {
         try {
             if (args[0] == "cat") return PaintCat.Run();
             if (args[0] == "dictate") {
-                using (var engine = new SpeechRecognitionEngine()) {
+                var installed = SpeechRecognitionEngine.InstalledRecognizers();
+                if (installed.Count == 0) return 3;
+                var language = installed[0];
+                foreach (var item in installed)
+                    if (item.Culture.Equals(System.Globalization.CultureInfo.CurrentUICulture)) language = item;
+                using (var engine = new SpeechRecognitionEngine(language))
+                using (var done = new ManualResetEvent(false)) {
                     engine.LoadGrammar(new DictationGrammar());
                     engine.AudioLevelUpdated += (sender, level) => Console.Error.WriteLine(level.AudioLevel);
-                    engine.SetInputToDefaultAudioDevice();
-                    engine.InitialSilenceTimeout = TimeSpan.FromSeconds(8);
-                    var result = engine.Recognize();
-                    if (result != null) Console.Write(result.Text);
+                    try { engine.SetInputToDefaultAudioDevice(); }
+                    catch { return 4; }
+                    engine.InitialSilenceTimeout = TimeSpan.FromSeconds(12);
+                    int status = 0;
+                    engine.RecognizeCompleted += (sender, result) => {
+                        if (result.Error != null) status = 5;
+                        else if (!result.Cancelled && result.Result != null) Console.Write(result.Result.Text);
+                        done.Set();
+                    };
+                    engine.RecognizeAsync(RecognizeMode.Single);
+                    new Thread(() => {
+                        try { if (Console.ReadLine() == "finish") engine.RecognizeAsyncStop(); }
+                        catch (InvalidOperationException) {}
+                    }) { IsBackground = true }.Start();
+                    if (!done.WaitOne(27000)) return 5;
+                    return status;
                 }
-                return 0;
             }
             // Observe only the configured trigger. No keyboard history or key suppression.
             int key = args[0] == "alt" ? 164 : args[0] == "mouse4" ? 5 : args[0] == "mouse5" ? 6 : 0;

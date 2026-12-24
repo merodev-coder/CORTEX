@@ -61,8 +61,8 @@ html:has(.floating){background:transparent}
 .sidebar .conversation-list-head{font-size:13px;letter-spacing:0;text-transform:none}
 .sidebar .conversation-item button{font-size:13px}
 .quick header canvas.strings{height:60px;width:46%;flex:1.4}
-.quick form input,.settings-view input{color:#141414}
-.quick form input::placeholder,.settings-view input::placeholder{color:#363636}
+
+
 .provider [data-glass-host],.activation [data-glass-host]{max-width:100%}
 .desktop-shell .voice-stage canvas.strings{width:min(92%,730px);height:auto;inset:auto;mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);opacity:.86;position:relative;z-index:0}
 .desktop-shell .voice-stage h2{font-size:34px;letter-spacing:-.045em;font-weight:530}
@@ -72,7 +72,7 @@ html:has(.floating){background:transparent}
 html:has(.character),body.character,body.character #root{background:transparent!important;min-height:0;overflow:hidden}
 body.character .pet{display:grid;place-items:center;cursor:grab;touch-action:none;width:92px;height:112px;padding:0;background:transparent!important;box-shadow:none!important;backdrop-filter:none!important;border:0;outline-offset:-3px}
 .pet:active{cursor:grabbing}
-.pet .sprite{width:75px;height:90px;filter:drop-shadow(0 2px 0 #fff9) drop-shadow(0 5px 4px #16183b40)}
+.actor .sprite{width:75px;height:90px;filter:drop-shadow(0 2px 0 #fff9) drop-shadow(0 5px 4px #16183b40)}
 .desktop-shell .voice-stage .sprite{height:126px;width:105px;margin-bottom:18px;filter:drop-shadow(0 2px 0 #f6f3e966) drop-shadow(0 12px 12px #10112c88)}
 .desktop-shell .voice-stage h2{font-style:normal;font-size:clamp(24px,2.4vw,44px);color:#f6f3e9}
 .desktop-shell .sidebar{background:#11132b9e}
@@ -81,10 +81,10 @@ body.character .pet{display:grid;place-items:center;cursor:grab;touch-action:non
 .floating .quick{background:linear-gradient(130deg,#393c6bfa,#141634fb)}
 .desktop-shell .dashboard{background-image:radial-gradient(#fff1 .8px,transparent .9px);background-size:12px 12px}
 .sprite.animated-pixel{background-image:url('../../../../visuals/pixel/pixel.png');background-size:400% 800%;width:40px;height:40px}
-.pet .animated-pixel{width:96px;height:96px}
+.actor .animated-pixel{width:96px;height:96px}
 .desktop-shell .voice-stage .animated-pixel{width:144px;height:144px}
 body.character .pet{border:0!important;outline:none!important}
-body.character .pet:focus-visible{outline:2px solid #dcf64c!important}
+
 .settings-view .access{grid-column:1/-1}
 .access h2{font-size:20px;font-weight:600;margin-top:10px}
 .access-actions,.access-row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
@@ -95,4 +95,16 @@ body.character .pet:focus-visible{outline:2px solid #dcf64c!important}
 .windowbar .privacy{max-width:32ch;overflow-wrap:anywhere}
 .update-notice{display:flex;align-items:center;gap:12px;color:#f6f3e9;font-size:14px;flex-wrap:wrap}
 .update-notice button{white-space:nowrap}
-
+.companion{display:flex;align-items:center;height:112px}
+.companion.right{flex-direction:row-reverse}
+.actor{position:relative;display:grid;place-items:center;width:92px;height:112px;flex:none}
+.actor .sprite,.actor .pet{grid-area:1/1}
+.actor .sprite{position:absolute;pointer-events:none;z-index:3}
+body.character .actor .pet{opacity:0!important}
+.actor:has(:focus-visible)::after{content:"";position:absolute;bottom:5px;background:#fff;width:28px;height:2px;box-shadow:0 1px 3px #16183b}
+.caption{display:grid;width:300px;padding:0 6px;gap:3px;max-height:110px;overflow-y:auto;scrollbar-width:none}
+.caption output{white-space:pre-wrap;overflow-wrap:anywhere;color:white;text-shadow:0 1px 3px #000,0 0 5px #16183b,0 0 2px #000;font:600 14px/18px 'Inter Variable',sans-serif;max-height:55px;overflow:auto}
+.caption [data-glass-host],.settings-view [data-glass-host]:has(input){background:#171933ed!important;color:white!important;border:0!important}
+.caption input,.desktop-shell .settings-view input,.desktop-shell .composer textarea{outline:none!important;box-shadow:none!important;color:#fff!important;-webkit-text-fill-color:white}
+.caption input::placeholder,.desktop-shell .settings-view input::placeholder,.desktop-shell .composer textarea::placeholder{color:#d6daf5!important;-webkit-text-fill-color:#d6daf5;opacity:.9}
+.settings-view [data-glass-host]:has(input:focus-visible),.composer:has(textarea:focus-visible),.caption [data-glass-host]:has(input:focus-visible){box-shadow:inset 0 -2px #b8c4ff!important}

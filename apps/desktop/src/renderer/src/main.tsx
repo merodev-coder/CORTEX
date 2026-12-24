@@ -14,7 +14,7 @@ import { createRoot } from 'react-dom/client';
 import { GlassButton } from '../../../../visuals/controls/glass-button';
 import { GlassSelect } from '../../../../visuals/controls/glass-select';
 import { GlassInput } from '../../../../visuals/controls/glass-input';
-import { ProviderSettings, Quick, type Status } from './Companion';
+import { ProviderSettings, type Status } from './Companion';
 import './glass.css';
 import './style.css';
 import './studio.css';
@@ -51,6 +51,8 @@ declare global {
       onListening:(callback:(active:boolean)=>void)=>()=>void;
       update: { (action:'check'):Promise<ReleaseInfo>; (action:'download'|'install'|'releases'):Promise<void> };
       gesture:(mode:string)=>void;
+      finishVoice:()=>Promise<void>;
+      onFriend:(callback:(channel:string,value:string|null)=>void)=>()=>void;
       quickAsk: (data:unknown)=>Promise<string>;
       dismiss: ()=>void;
       configure: (config:unknown)=>Promise<{cancelled?:boolean}>;
@@ -948,6 +950,4 @@ function App() {
 
 const friend=location.hash==='#friend';
 document.body.classList.toggle('character',friend);
-const quick = location.hash === '#quick';
-document.body.classList.toggle('floating',quick);
-createRoot(document.getElementById('root')!).render(<GlassSurfaceProvider surface="frosted">{friend ? <Friend/> : quick ? <Quick/> : <App/>}</GlassSurfaceProvider>);
+createRoot(document.getElementById('root')!).render(<GlassSurfaceProvider surface="frosted">{friend ? <Friend/> : <App/>}</GlassSurfaceProvider>);

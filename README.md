@@ -19,7 +19,7 @@ After setup, local chat, task storage and workspace tools can run without Wi-Fi 
 
 ## Desktop setup for 0.3.0
 
-1. Open Pixel and minimize the main window. Drag the character to reposition it. Click it or double-tap left Alt to open the voice panel. Press Escape to close the panel.
+1. Open Pixel and minimize the main window. Drag the character to reposition it. Click it or double-tap left Alt to listen. Edit the transcript beside Pixel, press Enter to send or Escape to cancel.
 2. In Settings, use a local Ollama model or enter an OpenAI-compatible base URL, model ID and optional API key. External chat sends your prompts and included context to that provider. Reconnect after restarting Pixel. The key stays in memory for the session.
 3. In Files, choose a project folder. In Settings → File access, protect individual files or entire folders. Exclusions override workspace grants. Earlier conversations and attachments remain in history.
 4. Optionally enable quick creation for a workspace. Try “Create a Launch folder with tasks.txt and budget.csv” in the character panel. This simple command works without a model and creates empty files. Use a model to generate content. Source code requires confirmation and never runs automatically.
@@ -76,9 +76,9 @@ Connect the `pixel` Worker to `main` with the repository root (`/`) as the worki
 
 ### Windows desktop
 
-Click the pixel character to speak or drag it anywhere on the desktop. Hide it in Settings. With Pixel open or minimized, double-tap **Left Alt** to open the listening panel at the top of the active display. Press Escape to dismiss it. The sidebar toggle remembers your layout across restarts. Settings lets you switch to a mouse side button, a keyboard combination or no trigger. The Alt and mouse triggers still reach the foreground application. A registered keyboard shortcut can override an application shortcut.
+Click the pixel character to speak or drag it anywhere on the desktop. Hide it in Settings. With Pixel open or minimized, double-tap **Left Alt** to speak directly to the character. Pixel takes short walks when idle and pauses near the pointer. Windows reduced motion disables walking. Press Escape to dismiss it. The sidebar toggle remembers your layout across restarts. Settings lets you switch to a mouse side button, a keyboard combination or no trigger. The Alt and mouse triggers still reach the foreground application. A registered keyboard shortcut can override an application shortcut.
 
-The shortcut panel listens for one phrase. Local mode can submit it automatically. With a connected API, review and send the transcript manually. Try “Open Paint and draw a cat” or type “Create a folder named Notes with ideas.txt and todo.md”. Choose a workspace granted in Files first for folder requests. Both actions require a separate confirmation. The cat is a fixed pointer drawing on a new canvas. Escape or a focus change interrupts it. The panel supports up to eight new TXT, MD, CSV or JSON files per new folder. It reports partial completion if a write fails.
+Pixel uses Windows speech recognition for one phrase. Press Enter to submit in either mode. If Windows cannot hear you, check the default input device and desktop microphone permissions, or type in the field. Try “Open Paint and draw a cat” or type “Create a folder named Notes with ideas.txt and todo.md”. Choose a workspace granted in Files first for folder requests. Paint requires confirmation. New folders ask unless quick creation is enabled. The cat is a fixed pointer drawing on a new canvas. Escape or a focus change interrupts it. The panel supports up to eight new TXT, MD, CSV or JSON files per new folder. It reports partial completion if a write fails.
 
 ### Use an API without Ollama
 

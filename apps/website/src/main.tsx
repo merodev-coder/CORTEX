@@ -193,7 +193,7 @@ function App() {
         <span aria-hidden="true"/>
       </GlassButton>
       <div className="sprite-stage"><Buddy listening={demo}/></div>
-      <div className="hint" role="status">{demo ? <><span className="bars">{[20,52,80,100,68,46,22].map((h,i)=><i key={i} style={{height:h+'%',animationDelay:-i*.17+'s'}}/>)}</span>Voice preview</> : ['Hi! Click me.','Tap Alt twice','Check the mail!','Plan saved','Your model','Home base'][active]}</div>
+      <div className="hint" role="status">{demo ? <><span className="bars">{[20,52,80,100,68,46,22].map((h,i)=><i key={i} style={{height:h+'%',animationDelay:-i*.17+'s'}}/>)}</span>Voice preview</> : ['Hi! Tap me.','Tap Alt twice','Check the mail!','Plan saved','Your model','Home base'][active]}</div>
     </div>
     <header><a className="brand" href="#overview" onClick={e=>{e.preventDefault();history.replaceState(null,"","#overview");travel.current(0)}}><span className="sprite"/>Pixel</a>
       <nav><GlassTabs className="sky-tabs" highlightClassName="sky-highlight" size="sm" aria-label="Sections" value={sections[active]}
@@ -203,23 +203,23 @@ function App() {
     </header>
     <section id="overview">
       <div className="copy"><h1>A little help.<br/><em>Right here.</em></h1>
-        <p>Meet Pixel, your AI companion for Windows. Click to talk, ask a question or create a folder full of notes.</p><Download/>
+        <p>Meet Pixel, your AI companion for Windows. Talk through an idea, organize a project or get help writing code.</p><Download/>
       </div>
     </section>
     <section id="shortcuts"><div className="copy"><h2>Click once.<br/><em>Or tap twice.</em></h2>
-      <p>Click Pixel or double-tap Left Alt and say “Open Paint.” Review the action before it runs. You can change the shortcut in Settings.</p>
+      <p>Click Pixel or double-tap Left Alt. Say what you need or type it in your own words. Change the shortcut in Settings.</p>
 </div></section>
-    <section id="files"><div className="copy"><h2>Start with<br/><em>a folder.</em></h2>
-      <p>Choose a workspace, then ask Pixel to “Create a folder named Trip with plans.txt and packing.txt.” Check the filenames and approve.</p>
+    <section id="files"><div className="copy"><h2>From notes<br/><em>to code.</em></h2>
+      <p>“Create a Launch folder with tasks.txt and budget.csv.” Then ask Pixel to write a function that adds up the costs.</p>
     </div></section>
     <section id="tasks"><div className="copy"><h2>One idea.<br/><em>Next steps.</em></h2>
-      <p>Tell Pixel what you want to build. Review the suggested steps, save them as tasks and pick up where you left off.</p>
+      <p>Tell Pixel what you want to build. Save the suggested steps as tasks and pick up where you left off.</p>
     </div></section>
     <section id="models"><div className="copy"><h2>Choose<br/><em>your AI.</em></h2>
       <p>Run a model offline with Ollama. Or enter a compatible API URL, model name and optional key in Settings. No Ollama required for API chat.</p>
     </div></section>
     <section id="privacy"><div className="copy"><h2>Your files.<br/><em>Your call.</em></h2>
-      <p>You choose which folders Pixel can use. An external API receives your messages, chat context and attached text.</p>
+      <p>Grant or remove folder access in Files. If you use an external API, it receives your messages, chat context and attached text.</p>
       <a href={github+'/blob/main/SECURITY.md'}>Read the security model ↗</a><Offline/></div></section>
 
   </main>

@@ -20,7 +20,8 @@ export function Landscape(){
     }
     function paint(time:number){
       const w=canvas.width,h=canvas.height;
-      const narrow=innerWidth<=800;
+      const short=innerWidth<=900 && innerHeight<=570 && innerWidth>innerHeight;
+      const narrow=innerWidth<=800 || short;
       const section=Math.max(0,Math.min(stops.length-2,stops.filter(y=>scrollY>=y).length-1));
       if(scrollY!==previous)actor.dataset.direction=scrollY>previous?'forward':'back';
       previous=scrollY;
@@ -32,9 +33,8 @@ export function Landscape(){
       const scroll=segment+step;
       const crossing=4*step*(1-step);
       const zoom=reduce.matches?1:1-.055*scroll-.16*crossing;
-      const short=narrow&&innerHeight<=570;
       const t=reduce.matches?0:time/1000;
-      const base=narrow?(innerHeight<=760?.89:.81):.706;
+      const base=narrow?(short?.72:.79):.706;
       const heights=[base,base-(narrow?.024:.09),base+.023,base-(narrow?.02:.055),base+.012,base+.035];
       const gap=w*(narrow?.94:.535)*zoom;
       const anchor=short?.84:narrow?.5+.09*Math.sin(scroll*Math.PI):.743-.032*Math.sin(scroll*Math.PI*.63)-.083*Math.sin(2*Math.PI*scroll);
@@ -225,8 +225,10 @@ export function Landscape(){
           }
         }
       }
-      const shade=ctx.createLinearGradient(0,0,narrow?0:w*.7,narrow?h*.7:0);
-      shade.addColorStop(0,'#0d0f2ed9');shade.addColorStop(.55,'#101232b8');shade.addColorStop(1,'#14163800');
+      const stacked=narrow && !short;
+      const shade=ctx.createLinearGradient(0,0,stacked?0:w*.75,stacked?h*.7:0);
+      shade.addColorStop(0,'#0d0f2ed9');shade.addColorStop(.55,'#101232b8');if(short)shade.addColorStop(.78,'#101232a8');
+      shade.addColorStop(1,'#14163800');
       ctx.fillStyle=shade;ctx.fillRect(0,0,w,h);
       if(!narrow){
         const shadow=ctx.createLinearGradient(w*.26,0,w*.62,0);

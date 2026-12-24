@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { GlassButton } from '../../visuals/controls/glass-button';
 import { GlassTabs } from '../../visuals/controls/glass-tabs';
 import { Offline } from './Offline';
+import { Mailbox } from './Mailbox';
 import { Buddy } from './Buddy';
 import { Landscape } from './Landscape';
 import '@fontsource/pixelify-sans/latin-600.css';
@@ -52,21 +53,59 @@ function Download() {
 }
 
 function App() {
+  const travel=useRef<(index:number)=>void>(()=>{});
   const [active,setActive] = useState(0);
   const [demo,setDemo]=useState(false);
+  useEffect(()=>setDemo(false),[active]);
 
   useEffect(() => {
-    const scenes = Array.from(document.querySelectorAll('main > section'));
+    const scenes = Array.from(document.querySelectorAll<HTMLElement>('main > section'));
     let current=0,lastWheel=0,lockUntil=0,accumulated=0;
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     function canStep(){
       return !document.querySelector('dialog[open]') && scenes[current].clientHeight<=innerHeight+2;
     }
-    function advance(origin:number,direction:number){
-      const target=scenes[origin+direction];
+    let frame=0;
+    function stop(){
+      cancelAnimationFrame(frame);
+      document.documentElement.classList.remove('walking');
+      lockUntil=0;
+    }
+    function go(index:number){
+      const target=scenes[index];
       if(!target)return;
-      lockUntil=performance.now()+(reduced.matches?220:610);
-      target.scrollIntoView({behavior:reduced.matches?'instant':'smooth'});
+      stop();
+      const from=scrollY;
+      const delta=target.offsetTop-from;
+      if(reduced.matches||Math.abs(delta)<2){
+        target.scrollIntoView({behavior:'instant'});
+        lockUntil=performance.now()+200;
+        return;
+      }
+      // Ease in and out for 18% of the crossing, keeping a steady walking pace in between.
+      const start=performance.now();
+      const duration=1450+Math.max(0,Math.abs(index-current)-1)*280;
+      lockUntil=start+duration;
+      document.documentElement.classList.add('walking');
+      function moveCamera(time:number){
+        const t=Math.min(1,Math.max(0,(time-start)/duration));
+        const ramp=.18;
+        const progress=t<ramp?t*t/(2*ramp):t>1-ramp?1-ramp-(1-t)**2/(2*ramp):t-ramp/2;
+        window.scrollTo({top:from+delta*progress/(1-ramp),behavior:'instant'});
+        if(t<1)frame=requestAnimationFrame(moveCamera);
+        else stop();
+      }
+      frame=requestAnimationFrame(moveCamera);
+    }
+    travel.current=go;
+    function advance(origin:number,direction:number){go(origin+direction)}
+    function key(event:KeyboardEvent){
+      if(event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || !canStep() ||
+        (event.target as Element)?.closest?.('nav,button,input,textarea,select,a'))return;
+      const down=['PageDown','ArrowDown',' '].includes(event.key);
+      if(!down&&!['ArrowUp','PageUp'].includes(event.key))return;
+      event.preventDefault();
+      if(performance.now()>=lockUntil)advance(current,down&&!event.shiftKey?1:-1);
     }
     // Keep touch taps and pinch gestures native. A deliberate vertical swipe
     // crosses one hill, even when native snap would return to the same stop.
@@ -121,7 +160,11 @@ function App() {
       current=closest;
       setActive(closest);
     };
+    const initial=scenes.find(scene=>'#'+scene.id===location.hash);
+    if(initial)initial.scrollIntoView({behavior:'instant'});
     measure();
+    window.addEventListener('keydown',key);
+    window.addEventListener('resize',stop);
     window.addEventListener('touchstart',start,{passive:true});
     window.addEventListener('touchmove',move,{passive:false});
     window.addEventListener('touchend',end,{passive:true});
@@ -130,6 +173,9 @@ function App() {
     window.addEventListener('scroll', measure, { passive: true });
     window.addEventListener('resize', measure);
     return () => {
+      stop();
+      window.removeEventListener('keydown',key);
+      window.removeEventListener('resize',stop);
       window.removeEventListener('touchstart',start);
       window.removeEventListener('touchmove',move);
       window.removeEventListener('touchend',end);
@@ -140,17 +186,19 @@ function App() {
     };
   }, []);
   return <main>
+    <Mailbox/>
     <Landscape/>
     <div className="character">
       <GlassButton pull={false} className="buddy" aria-label="Preview the desktop companion" aria-pressed={demo} onClick={()=>setDemo(!demo)}>
-        <Buddy/>
+        <span aria-hidden="true"/>
       </GlassButton>
-      <div className="hint" role="status">{demo ? <><span className="bars">{[20,52,80,100,68,46,22].map((h,i)=><i key={i} style={{height:h+'%',animationDelay:-i*.17+'s'}}/>)}</span>Voice preview</> : ['Click me!','Tap Alt twice','New folder!','Plan saved','Your model','Home base'][active]}</div>
+      <div className="sprite-stage"><Buddy listening={demo}/></div>
+      <div className="hint" role="status">{demo ? <><span className="bars">{[20,52,80,100,68,46,22].map((h,i)=><i key={i} style={{height:h+'%',animationDelay:-i*.17+'s'}}/>)}</span>Voice preview</> : ['Hi! Click me.','Tap Alt twice','Check the mail!','Plan saved','Your model','Home base'][active]}</div>
     </div>
-    <header><a className="brand" href="#overview"><span className="sprite"/>Pixel</a>
+    <header><a className="brand" href="#overview" onClick={e=>{e.preventDefault();history.replaceState(null,"","#overview");travel.current(0)}}><span className="sprite"/>Pixel</a>
       <nav><GlassTabs className="sky-tabs" highlightClassName="sky-highlight" size="sm" aria-label="Sections" value={sections[active]}
         options={sections.map((value,i)=>({value,label:<>{i<2?<><span className="wide-label">{value}</span><span className="short-label">{i?'Keys':'Home'}</span></>:value}</>,'aria-label':value}))}
-        onValueChange={value=>{location.hash=value.toLowerCase()}}/></nav>
+        onValueChange={value=>{history.replaceState(null,"","#"+value.toLowerCase());travel.current(sections.indexOf(value))}}/></nav>
       <GlassButton asChild size="sm" className="git"><a href={github}>GitHub ↗</a></GlassButton>
     </header>
     <section id="overview">

@@ -8,13 +8,10 @@ export function Landscape(){
     const ctx=canvas.getContext('2d')!;
     const reduce=matchMedia('(prefers-reduced-motion: reduce)');
     const actor=canvas.parentElement!.querySelector<HTMLElement>('.character')!;
+    const mailbox=canvas.parentElement!.querySelector<HTMLElement>('.mail-target')!;
     let frame=0;
     let stops:number[]=[];
     let previous=scrollY;
-    const smooth=(value:number)=>{
-      const a=Math.min(1,Math.max(0,value));
-      return a*a*(3-2*a);
-    };
     function size(){
       canvas.width=Math.ceil(innerWidth/Math.max(2,Math.round(innerWidth/440)));
       canvas.height=Math.round(canvas.width*innerHeight/innerWidth);
@@ -31,25 +28,32 @@ export function Landscape(){
       const progress=Math.max(0,Math.min(stops.length-1,section+(scrollY-stops[section])/distance));
       const segment=Math.min(stops.length-2,Math.floor(progress));
       const u=progress-segment;
-      const step=reduce.matches?Math.round(u):smooth((u-.04)/.92);
+      const step=reduce.matches?Math.round(u):u;
       const scroll=segment+step;
-      const flight=4*step*(1-step);
-      const zoom=reduce.matches?1:1-.055*scroll-.19*flight;
+      const crossing=4*step*(1-step);
+      const zoom=reduce.matches?1:1-.055*scroll-.16*crossing;
       const short=narrow&&innerHeight<=570;
       const t=reduce.matches?0:time/1000;
       const base=narrow?(innerHeight<=760?.89:.81):.706;
       const heights=[base,base-(narrow?.024:.09),base+.023,base-(narrow?.02:.055),base+.012,base+.035];
       const gap=w*(narrow?.94:.535)*zoom;
-      const anchor=short?.84:narrow?.5+.09*Math.sin(scroll*Math.PI):.743-.032*Math.sin(scroll*Math.PI*.63)+.075*Math.sin(scroll*Math.PI);
+      const anchor=short?.84:narrow?.5+.09*Math.sin(scroll*Math.PI):.743-.032*Math.sin(scroll*Math.PI*.63)-.083*Math.sin(2*Math.PI*scroll);
       const center=w*anchor;
       const ground=h*(heights[segment]*(1-step)+heights[segment+1]*step);
-      const lift=flight*h*(narrow?.087:.205);
+      const summit=(index:number)=>Math.round(ground+(heights[index]*h-ground)*zoom);
+      const inset=.195;
+      const deck=(index:number,amount:number)=>{
+        const mix=Math.max(0,Math.min(1,(amount-inset)/(1-2*inset)));
+        const sag=Math.min(gap*.047,h*.047)*4*mix*(1-mix);
+        return Math.round(summit(index)*(1-mix)+summit(index+1)*mix+sag);
+      };
       actor.style.left=100*anchor+'%';
-      actor.style.top=100*(ground-lift)/h+'%';
+      actor.style.top=100*deck(segment,step)/h+'%';
       actor.style.setProperty('--scale',String(zoom));
-      actor.style.setProperty('--label',String(Math.max(0,1-2*flight)));
-      actor.style.setProperty('--tilt',String((step-.5)*24)+'deg');
-      actor.toggleAttribute('data-flying',flight>.06);
+      actor.style.setProperty('--label',String(Math.max(0,1-2*crossing)));
+      actor.style.setProperty('--stride',(Math.floor(scroll*16)%4)*100/3+'%');
+      actor.toggleAttribute('data-walking',crossing>.008);
+      mailbox.hidden=Math.abs(scroll-2)>.015;
       const x=Math.floor(w*((narrow?.5:.743)-scroll*.045));
       const y=Math.floor(h*(base-(narrow?.015:.036)*scroll));
       const r=Math.round((narrow?Math.min(w*.32,h*.152):Math.min(w*.178,h*.249))*zoom);
@@ -95,10 +99,10 @@ export function Landscape(){
       };
       // Each landmark lives in the same world as its hill. The camera follows
       // the jump, so reversing the scroll retraces the same path.
-      heights.forEach((height,index)=>{
+      heights.forEach((_,index)=>{
         seed=3245+index*101;
         const cx=Math.round(center+(index-scroll)*gap);
-        const top=Math.round(ground+(height*h-ground)*zoom);
+        const top=summit(index);
         const half=Math.round(gap*.29);
         if(cx+gap<0||cx-gap>w)return;
         for(let i=-half*2;i<=half*2;i++){
@@ -141,12 +145,15 @@ export function Landscape(){
         }
         if(index>=2&&index<=4){
           const dir=index===3?1:-1;
-          const a=cx+dir*Math.floor(half*.7);
+          const a=cx+dir*Math.floor(half*.69);
           const tile=(x:number,y:number,width:number,height:number,color:string)=>
             box(a+x*unit,top-y*unit,width*unit,height*unit,color);
           const gold='#ffce74',ink='#16183b',wood='#885459';
           if(index===2){
-            // A mailbox with a raised flag.
+            // The clickable target shares this canvas projection.
+            mailbox.style.left=100*a/w+'%';
+            mailbox.style.top=100*(top-11*unit)/h+'%';
+            mailbox.style.setProperty('--mail-size',Math.max(44,unit*14*innerWidth/w)+'px');
             tile(-1,11,2,12,wood);
             tile(-5,16,10,6,ink);tile(-4,17,8,1,ink);
             tile(-4,15,5,4,'#63689c');tile(-3,14,3,1,gold);
@@ -182,6 +189,31 @@ export function Landscape(){
           }
         }
       });
+      // Planks, suspension ropes and posts use the same curve as Pixel's feet.
+      for(let i=0;i<heights.length-1;i++){
+        const start=center+(i-scroll)*gap;
+        const left=Math.round(start+inset*gap),right=Math.round(start+(1-inset)*gap);
+        if(right<0||left>w)continue;
+        const rail=Math.max(5,Math.round(gap*.053));
+        const spacing=Math.max(6,Math.round((right-left)/7));
+        const plank=Math.max(3,Math.round(spacing/4));
+        for(let a=left;a<=right;a++){
+          const y=deck(i,(a-start)/gap),j=a-left;
+          const rope=y-rail+Math.round(1.5*Math.sin(Math.PI*(j%spacing)/spacing));
+          box(a,rope,1,2,'#312142');
+          box(a,rope,1,1,'#e3ad74');
+          if(j%spacing===0||a===right){
+            box(a-1,rope-2,3,y-rope+5,'#251b3a');
+            box(a-1,rope-1,1,y-rope+2,'#a86653');
+            box(a-1,rope-3,3,2,'#ffe19c');
+          }
+          box(a,y,1,5,'#211932');
+          if(j%plank!==0){
+            box(a,y,1,3,'#a05c47');
+            box(a,y,1,1,'#ffcd8e');
+          }
+        }
+      }
       const shade=ctx.createLinearGradient(0,0,narrow?0:w*.7,narrow?h*.7:0);
       shade.addColorStop(0,'#0d0f2ed9');shade.addColorStop(.55,'#101232b8');shade.addColorStop(1,'#14163800');
       ctx.fillStyle=shade;ctx.fillRect(0,0,w,h);

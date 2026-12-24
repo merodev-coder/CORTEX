@@ -20,7 +20,7 @@ After setup, local chat, task storage and workspace tools can run without Wi-Fi 
 - Node.js, TypeScript, Fastify, SQLite, Drizzle ORM, and Zod for the local backend
 - Electron and React for the desktop application
 - React and Liquid Glass components for the website and desktop interface
-- GSAP, Canvas and local Inter fonts for the website
+- Three.js, WebGL and local Inter fonts for the website
 - Vitest for unit and integration tests
 
 ## Engineering priorities
@@ -38,7 +38,7 @@ The website, desktop shell, and backend foundation are in place. The backend inc
 
 ### Website
 
-Use Node 22.18+ and run `npm run dev:website`. For production, run `npm run build:website` then `npm start -w @cortex/website` (loopback port 4173). The website server handles `GET /api/windows` independently of the desktop backend. On a download request it checks the latest public GitHub release for a CORTEX Windows asset and caches the result for five minutes. Before a release exists, visitors get setup instructions. The listening animation is a visual demonstration with no microphone access.
+Use Node 22.18+ and run `npm run dev:website`. For production, run `npm run build:website` then `npm start -w @cortex/website` (loopback port 4173). The website server handles `GET /api/windows` independently of the desktop backend. On a download request it checks the latest public GitHub release for a CORTEX Windows asset and caches the result for five minutes. Before a release exists, visitors get setup instructions. The listening animation is a visual demonstration with no microphone access. A single WebGL scene draws the fabric, waveform, keycaps and emblem. Without WebGL the site displays static artwork. The site respects reduced motion and stops rendering while hidden.
 
 For static hosting, run `npm ci` and `npm run build:website` from the repository root with Node 22.18+ and publish the contents of `apps/website/dist` at the domain root. The download dialog can look up the installer directly on GitHub when the local API route returns a 404 or HTML. Allow connections to https://api.github.com in the host's content security policy. For a Node host, use the same build and start with `npm start -w @cortex/website`. Set `HOST=0.0.0.0` and the assigned `PORT` for a container behind a public HTTPS proxy. Keep the desktop backend private.
 

@@ -1,15 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { gsap } from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
-import { Mark, Signal } from '../../visuals/Signal';
+import { Mark } from '../../visuals/Signal';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/inter/wght-italic.css';
+import { github, installerUrl } from './windows-release';
 import './index.css';
 
-gsap.registerPlugin(ScrollTrigger);
-import { github, installerUrl } from './windows-release';
 const sections = ['Overview','Shortcuts','Privacy'];
 
 function Download() {
@@ -53,24 +50,38 @@ function Download() {
 
 function App() {
   const [active,setActive] = useState(0);
-  const [paused,setPaused] = useState(false);
-  useEffect(()=>{
-    const scenes = Array.from(document.querySelectorAll('section'));
-    const sync = () => setActive(scenes.reduce((index,scene,i)=>scene.getBoundingClientRect().top <= innerHeight*.5 ? i : index,0));
-    sync();
-    window.addEventListener('scroll',sync,{passive:true});
-    const media = gsap.matchMedia();
-    media.add('(prefers-reduced-motion: no-preference)',()=>{
-      scenes.slice(1).forEach(scene=>{
-        gsap.fromTo(scene,{clipPath:'ellipse(0% 0% at 95% 98%)'},{
-          clipPath:'ellipse(150% 150% at 95% 98%)',ease:'none',
-          scrollTrigger:{trigger:scene,start:'top bottom',end:'top top',scrub:true}
-        });
-      });
-    });
-    return ()=>{media.revert();window.removeEventListener('scroll',sync)};
-  },[]);
-  return <main className={paused?'paused':''}>
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const track = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const scenes = Array.from(document.querySelectorAll('main > section'));
+    const measure = () => {
+      let closest = 0, distance = Infinity;
+      for (const [i, scene] of scenes.entries()) {
+        const { top, height } = scene.getBoundingClientRect();
+        const offset = (top + height / 2 - innerHeight / 2) / innerHeight;
+        if (Math.abs(offset) < distance) { closest = i; distance = Math.abs(offset); }
+        (scene as HTMLElement).style.setProperty('--offset', String(Math.max(-1, Math.min(1, offset))));
+      }
+      setActive(closest);
+      const progress = scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight);
+      track.current?.style.setProperty('--progress', String((1 + 2 * progress) / 3));
+    };
+    measure();
+    window.addEventListener('scroll', measure, { passive: true });
+    window.addEventListener('resize', measure);
+    let dispose: (() => void) | undefined, mounted = true;
+    void import('./stage').then(({ mountStage }) => {
+      if (mounted && canvas.current) dispose = mountStage(canvas.current);
+    }).catch(error => console.warn('CORTEX is using static artwork.', error));
+    return () => {
+      mounted = false;
+      dispose?.();
+      window.removeEventListener('scroll', measure);
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
+  return <main>
+    <canvas ref={canvas} className="stage" aria-hidden="true" />
     <header><a className="brand" href="#overview"><Mark/>CORTEX</a>
       <nav>{sections.map((name,i)=><a key={name} aria-current={i===active?'location':undefined} href={'#'+name.toLowerCase()}>{name}</a>)}</nav>
       <a className="git" href={github}>GitHub ↗</a>
@@ -80,7 +91,7 @@ function App() {
         <p>A private AI assistant that runs on your PC.</p><Download/>
       </div>
       <div className="voice" aria-label="Voice animation preview">
-        <Signal paused={paused}/>
+        <div className="fallback filaments" />
         <div className="bubble" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg>
           <span>Listening…</span><div className="bars">{[20,52,80,100,68,46,22].map((h,i)=><i key={i} style={{height:h+'%',animationDelay:-i*.17+'s',animationDuration:(.48+i*.047)+'s'}}/>)}</div>
@@ -88,14 +99,16 @@ function App() {
       </div>
     </section>
     <section id="shortcuts"><div className="copy"><h2>Tap twice.<br/><em>Ask away.</em></h2>
-      <p>Double-tap Alt to bring CORTEX forward. Choose a different trigger in Settings to fit your workflow.</p>
-      <a href="#privacy">How privacy works ↓</a></div><div className="keys"><kbd>Alt</kbd><kbd>Alt</kbd></div></section>
+      <p>Double-tap Left Alt to open CORTEX. Prefer another shortcut? Set a key combination or mouse button in Settings.</p>
+      <a href="#privacy">How privacy works ↓</a></div><div className="keys" aria-hidden="true"><div className="fallback"><kbd>Alt</kbd><kbd>Alt</kbd></div></div></section>
     <section id="privacy"><div className="copy"><h2>Your files.<br/><em>Your call.</em></h2>
       <p>Chat with Ollama on your PC. Choose which folders CORTEX can access and review proposed files before they’re created.</p>
       <a href={github+'/blob/main/SECURITY.md'}>Read the security model ↗</a></div>
-      <div className="seal"><Mark/></div></section>
-    <footer><a href={'#'+sections[(active+1)%3].toLowerCase()} aria-label="Next section">0{active+1} / 03 <span><i style={{width:(active+1)*100/3+'%'}}/></span></a>
-      <button aria-label={paused?'Play animation':'Pause animation'} onClick={()=>setPaused(!paused)}>{paused?'▶':'Ⅱ'}</button></footer>
+      <div className="seal" aria-hidden="true"><div className="fallback"><Mark/></div></div></section>
+    <footer><a href={'#'+sections[(active+1)%3].toLowerCase()} aria-label={active === 2 ? 'Back to overview' : 'Next section'}>
+      0{active+1} / 03 <span><i ref={track}/></span>
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true" style={{transform:active===2?'rotate(180deg)':undefined}}><path d="M12 3v17m-7-7 7 7 7-7"/></svg>
+    </a></footer>
   </main>
 }
 createRoot(document.getElementById('root')!).render(<App/>);

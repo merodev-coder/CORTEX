@@ -1,7 +1,8 @@
+import {Friend} from './Friend';
 import { PanelLeft, MessageCircle, Folder, Layers, Plus, Settings2, ListChecks, Trash2 } from 'lucide-react';
 import { VoiceStrings } from './VoiceStrings';
 import { GlassSurfaceProvider } from '../../../../visuals/controls/glass-surface';
-import { Mark } from '../../../../visuals/Signal';
+
 import { Activation } from './Activation';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/inter/wght-italic.css';
@@ -43,6 +44,8 @@ function isValidAgentPlan(plan: AgentPlan): boolean {
 declare global {
   interface Window {
     cortex: {
+      friendVisible:(value?:boolean)=>Promise<boolean>;
+      gesture:(mode:string)=>void;
       quickAsk: (data:unknown)=>Promise<string>;
       dismiss: ()=>void;
       configure: (config:unknown)=>Promise<{cancelled?:boolean}>;
@@ -128,7 +131,7 @@ function App() {
       if(!transcript)setError('No speech detected. Try again.');
       else setDraft(previous=>(previous+' '+transcript).trim().slice(0,16000));
     } catch {
-      if(!cancelledVoice.current)setError('Dictation stopped. Keep CORTEX focused and check your microphone and Windows speech language.');
+      if(!cancelledVoice.current)setError('Dictation stopped. Keep Backsol focused and check your microphone and Windows speech language.');
     } finally {
       setListening(false);
       composer.current?.focus();
@@ -311,7 +314,7 @@ function App() {
         ? 'This conversation model is no longer installed. Choose an available local model and try again.'
         : code === 'planning_timeout'
           ? 'Planning took too long. Check that your provider is responsive, then try again.'
-          : 'CORTEX could not create a plan. Check your AI connection and retry.');
+          : 'Backsol could not create a plan. Check your AI connection and retry.');
     } finally {
       if (activeAgentOperation.current === operation) activeAgentOperation.current = null;
       setPlanning(false);
@@ -343,7 +346,7 @@ function App() {
         ? 'This conversation model is no longer installed. Choose an available local model and try again.'
         : code === 'planning_timeout'
           ? 'File drafting took too long. Check that your provider is responsive, then try again.'
-          : 'CORTEX could not draft a file. Check your AI connection and retry.');
+          : 'Backsol could not draft a file. Check your AI connection and retry.');
     } finally {
       if (activeAgentOperation.current === operation) activeAgentOperation.current = null;
       setProposingFile(false);
@@ -366,7 +369,7 @@ function App() {
       if (activeAgentOperation.current !== operation) return;
       operation.cancelled = false;
       setAgentCancelling(false);
-      setError('CORTEX could not cancel that request. It may still finish normally.');
+      setError('Backsol could not cancel that request. It may still finish normally.');
     });
   };
 
@@ -693,7 +696,7 @@ function App() {
   };
 
   const revokeWorkspace = async () => {
-    if (!workspaceId || !canLeaveOpenFile() || !window.confirm('Remove CORTEX access to this workspace? Your files will not be deleted.')) return;
+    if (!workspaceId || !canLeaveOpenFile() || !window.confirm('Remove Backsol access to this workspace? Your files will not be deleted.')) return;
     try {
       await window.cortex.revokeWorkspace(workspaceId);
       const remaining = await window.cortex.listWorkspaces();
@@ -731,7 +734,7 @@ function App() {
       </dialog>}
       <aside className="sidebar">
         <div className="side-head">
-          {!compact&&<a className="brand" href="#home" onClick={()=>setView('chat')}><Mark/>Cortex</a>}
+          {!compact&&<a className="brand" href="#home" onClick={()=>setView('chat')}><i className="sprite"/>Backsol</a>}
           <GlassButton className="toggle" aria-expanded={!compact} aria-label={compact?'Expand sidebar':'Collapse sidebar'} onClick={()=>{
             localStorage.setItem('sidebar',compact?'wide':'compact');collapse(!compact);
           }}><PanelLeft size={18}/></GlassButton>
@@ -775,7 +778,7 @@ function App() {
                 }}/>}
             </div>
           </header>
-          {backend !== 'checking' && (!ollama?.running || !ollama.models.length) && <div className="setup-note"><b>{backend==='offline'?'Connecting to CORTEX…':'Choose how to chat'}</b><span>Use a local Ollama model or add a compatible API.</span><GlassButton onClick={()=>setView('settings')}>AI settings</GlassButton></div>}
+          {backend !== 'checking' && (!ollama?.running || !ollama.models.length) && <div className="setup-note"><b>{backend==='offline'?'Connecting to Backsol…':'Choose how to chat'}</b><span>Use a local Ollama model or add a compatible API.</span><GlassButton onClick={()=>setView('settings')}>AI settings</GlassButton></div>}
           {error && <div className="chat-error" role="alert">{error}{retryPrompt && <GlassButton size="sm" type="button" onClick={() => void sendContent(retryPrompt, true)}>Retry response</GlassButton>}</div>}
           <div className="message-scroll" aria-live="polite">
             {view === 'agent' && (
@@ -869,14 +872,15 @@ function App() {
             )}
             {fileProposal && <article className="agent-file-proposal"><div className="agent-plan-heading"><span>PROPOSED FILE</span><b>Review every field before approval</b></div><small className="agent-plan-origin">Conversation: {conversations.find((conversation) => conversation.id === fileProposal.conversationId)?.title ?? 'Saved conversation'}</small><p className="agent-file-safety">Creating this file requires native approval. Existing files are protected, and the contents will not be executed.</p><label>RELATIVE FILE PATH<GlassInput value={fileProposal.proposal.path} onChange={(event) => setFileProposal((current) => current ? { ...current, proposal: { ...current.proposal, path: event.target.value } } : current)} disabled={creatingFile || Boolean(createdFilePath)} /></label><p className="agent-file-rationale">{fileProposal.proposal.rationale}</p><label>PROPOSED CONTENT<textarea value={fileProposal.proposal.content} onChange={(event) => setFileProposal((current) => current ? { ...current, proposal: { ...current.proposal, content: event.target.value } } : current)} spellCheck={false} disabled={creatingFile || Boolean(createdFilePath)} /></label><div className="agent-file-target">{workspaces.length ? <label className="workspace-picker">TARGET WORKSPACE<GlassSelect label="Destination" value={proposalWorkspaceId??workspaces[0]?.id} options={workspaces.map(w=>({label:w.name,value:w.id}))} onValueChange={setProposalWorkspaceId}/></label> : <span>No workspace is granted. Open Files to choose one.</span>}<div className="agent-plan-actions"><GlassButton size="sm" material="tinted" className="accent" disabled={creatingFile || Boolean(createdFilePath) || !workspaces.length} onClick={() => void createProposedFile()}>{creatingFile ? 'Waiting for approval…' : createdFilePath ? 'File created' : 'Create file'}</GlassButton>{!workspaces.length && <GlassButton size="sm" material="tinted" className="accent" onClick={() => setView('files')}>Open Files</GlassButton>}<GlassButton size="sm" type="button" className="agent-dismiss" onClick={() => { setFileProposal(null); setProposalWorkspaceId(null); setCreatedFilePath(null); setCreatedFileWorkspaceId(null); }}>Dismiss</GlassButton></div></div>{createdFilePath && <div className="agent-file-created" role="status"><p>Created {createdFilePath} after native approval. Existing files are never overwritten.</p><GlassButton size="sm" material="tinted" className="accent" onClick={() => void openCreatedAgentFile()}>Open in Files</GlassButton></div>}</article>}
             {(listening || (!messages.length && view==='chat')) && <div className="voice-stage">
-              <VoiceStrings level={levels.at(-1)??0} live={listening}/>
-              <h2>{listening?'Listening…':'Cortex'}</h2>
+              {!listening&&<i className="sprite" aria-hidden="true"/>}
+              {listening&&<VoiceStrings level={levels.at(-1)??0} live={listening}/>}
+              <h2>{listening?'Listening…':'What’s on your mind?'}</h2>
               {listening&&<p>Review your words before sending.</p>}
             </div>}
-            {messages.map((message) => <article className={`message ${message.role}`} key={message.id}><span className="message-role">{message.role === 'assistant' ? 'CORTEX' : 'YOU'}</span><p>{message.content}</p>{message.attachments?.map((attachment, index) => <div className="message-attachment" key={`${attachment.name}-${index}`}><span>LOCAL FILE</span><b>{attachment.name}</b></div>)}</article>)}
+            {messages.map((message) => <article className={`message ${message.role}`} key={message.id}><span className="message-role">{message.role === 'assistant' ? 'Backsol' : 'YOU'}</span><p>{message.content}</p>{message.attachments?.map((attachment, index) => <div className="message-attachment" key={`${attachment.name}-${index}`}><span>LOCAL FILE</span><b>{attachment.name}</b></div>)}</article>)}
             {generating && <div className="thinking"><i /><i /><i /> Thinking locally…</div>}
           </div>
-          <div className="composer-area">{pendingAttachment && <div className="pending-attachment"><span>FILE CONTEXT</span><b>{pendingAttachment.name}</b><GlassButton size="sm" type="button" onClick={() => setPendingAttachment(null)}>Remove</GlassButton></div>}<form className="composer" onSubmit={(event) => void sendMessage(event)}><textarea ref={composer} maxLength={16000} aria-label="Message CORTEX" placeholder={ollama?.running ? 'Ask anything…' : 'Choose AI in Settings'} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} disabled={generating || planning || proposingFile} rows={2} /><GlassButton size="sm" type="button" className="microphone" aria-pressed={listening} disabled={generating || planning || proposingFile} onClick={()=>void dictate()}>{listening?"Stop mic":"Dictate"}</GlassButton>{generating ? <GlassButton size="sm" type="button" className="stop-button" onClick={stopGeneration}>Stop response</GlassButton> : <GlassButton size="sm" type="submit" className="send-button" disabled={listening || !draft.trim() || !ollama?.running || planning || proposingFile}>Send <span>↗</span></GlassButton>}</form></div>
+          <div className="composer-area">{pendingAttachment && <div className="pending-attachment"><span>FILE CONTEXT</span><b>{pendingAttachment.name}</b><GlassButton size="sm" type="button" onClick={() => setPendingAttachment(null)}>Remove</GlassButton></div>}<form className="composer" onSubmit={(event) => void sendMessage(event)}><textarea ref={composer} maxLength={16000} aria-label="Message Backsol" placeholder={ollama?.running ? 'Ask anything…' : 'Choose AI in Settings'} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} disabled={generating || planning || proposingFile} rows={2} /><GlassButton size="sm" type="button" className="microphone" aria-pressed={listening} disabled={generating || planning || proposingFile} onClick={()=>void dictate()}>{listening?"Stop mic":"Dictate"}</GlassButton>{generating ? <GlassButton size="sm" type="button" className="stop-button" onClick={stopGeneration}>Stop response</GlassButton> : <GlassButton size="sm" type="submit" className="send-button" disabled={listening || !draft.trim() || !ollama?.running || planning || proposingFile}>Send <span>↗</span></GlassButton>}</form></div>
           <p className="chat-footnote">{ollama?.connection ? 'Messages and attachments go to '+ollama.connection.origin : 'Enter to send · Shift + Enter for a new line'}</p>
         </section> : view === 'tasks' ? <section className="tasks-view">
           <header className="tasks-header"><div><h1>Tasks</h1></div><GlassButton size="md" material="tinted" className="accent" onClick={() => void createTask()}>Create task</GlassButton></header>
@@ -911,11 +915,11 @@ function App() {
             <div className="file-actions"><GlassButton size="sm" type="button" disabled={!workspaceId} onClick={() => void createWorkspaceItem('file')}>New file</GlassButton><GlassButton size="sm" type="button" disabled={!workspaceId} onClick={() => void createWorkspaceItem('folder')}>New folder</GlassButton><GlassButton size="sm" type="button" disabled={!workspaceId} onClick={() => void revokeWorkspace()}>Remove access</GlassButton></div>
           </div>
           <p className="file-message" role="status" aria-live="polite">{fileMessage ?? ' '}</p>
-          {!workspaceId ? <div className="file-empty"><span className="empty-orb">⌂</span><h2>Choose what CORTEX can access.</h2><p>Pick a folder to grant scoped file access. CORTEX cannot browse other folders from this view.</p><GlassButton size="sm" type="button" onClick={() => void chooseWorkspace()}>Choose a workspace folder</GlassButton></div> : <div className="file-content">
+          {!workspaceId ? <div className="file-empty"><span className="empty-orb">⌂</span><h2>Choose what Backsol can access.</h2><p>Pick a folder to grant scoped file access. Backsol cannot browse other folders from this view.</p><GlassButton size="sm" type="button" onClick={() => void chooseWorkspace()}>Choose a workspace folder</GlassButton></div> : <div className="file-content">
             <div className="file-breadcrumb"><GlassButton size="sm" onClick={() => void loadWorkspaceDirectory(workspaceId, '')}>{workspaces.find((item) => item.id === workspaceId)?.name ?? 'Workspace'}</GlassButton>{workspacePath.split('/').filter(Boolean).map((part, index, parts) => <React.Fragment key={`${part}-${index}`}><span>/</span><GlassButton size="sm" onClick={() => void loadWorkspaceDirectory(workspaceId, parts.slice(0, index + 1).join('/'))}>{part}</GlassButton></React.Fragment>)}</div>
             <div className="file-panels">
               <div className="file-list-panel">{fileSearch.trim() ? fileSearchResults.length ? fileSearchResults.map((result) => <GlassButton size="sm" className="file-row" key={result.path} onClick={() => void openRelativeWorkspacePath(result.path, result.kind)}><span>{result.kind === 'directory' ? '▱' : '▤'}</span><b>{result.path}</b><small>{result.kind}</small></GlassButton>) : <p className="file-empty-hint">No matching files.</p> : workspaceEntries.map((entry) => <div className="file-row-wrap" key={entry.name}><GlassButton size="sm" className="file-row" disabled={entry.kind === 'symlink' || entry.kind === 'other'} onClick={() => void openWorkspaceItem(entry)}><span>{entry.kind === 'directory' ? '▱' : entry.kind === 'symlink' ? '↗' : '▤'}</span><b>{entry.name}</b><small>{entry.kind === 'file' ? `${Math.max(1, Math.ceil(entry.size / 1024))} KB` : entry.kind}</small></GlassButton>{entry.kind !== 'symlink' && entry.kind !== 'other' && <div className="file-row-actions"><GlassButton size="sm" aria-label={`Rename ${entry.name}`} onClick={() => void renameWorkspaceItem(entry)}>Rename</GlassButton><GlassButton size="sm" aria-label={`Delete ${entry.name}`} onClick={() => void deleteWorkspaceItem(entry)}>Delete</GlassButton></div>}</div>)}</div>
-              <div className="file-editor">{openFilePath ? <><div className="editor-heading"><span>{openFilePath}</span><div className="editor-actions"><GlassButton size="sm" type="button" onClick={attachOpenFileToChat}>Ask CORTEX</GlassButton><GlassButton size="sm" type="button" disabled={fileBusy} onClick={() => void saveWorkspaceFile()}>{fileBusy ? 'Saving…' : 'Save file'}</GlassButton></div></div><textarea aria-label={`Edit ${openFilePath}`} value={openFileContent} onChange={(event) => setOpenFileContent(event.target.value)} spellCheck={false} /> </> : <div className="file-empty-hint">Select a text file to open it here. Binary and oversized files are blocked by the editor.</div>}</div>
+              <div className="file-editor">{openFilePath ? <><div className="editor-heading"><span>{openFilePath}</span><div className="editor-actions"><GlassButton size="sm" type="button" onClick={attachOpenFileToChat}>Ask Backsol</GlassButton><GlassButton size="sm" type="button" disabled={fileBusy} onClick={() => void saveWorkspaceFile()}>{fileBusy ? 'Saving…' : 'Save file'}</GlassButton></div></div><textarea aria-label={`Edit ${openFilePath}`} value={openFileContent} onChange={(event) => setOpenFileContent(event.target.value)} spellCheck={false} /> </> : <div className="file-empty-hint">Select a text file to open it here. Binary and oversized files are blocked by the editor.</div>}</div>
             </div>
           </div>}
         </section> : <div className="settings-view"><ProviderSettings current={ollama?.connection} changed={async()=>{
@@ -927,6 +931,8 @@ function App() {
   );
 }
 
+const friend=location.hash==='#friend';
+document.body.classList.toggle('character',friend);
 const quick = location.hash === '#quick';
 document.body.classList.toggle('floating',quick);
-createRoot(document.getElementById('root')!).render(<GlassSurfaceProvider surface="frosted">{quick ? <Quick/> : <App/>}</GlassSurfaceProvider>);
+createRoot(document.getElementById('root')!).render(<GlassSurfaceProvider surface="frosted">{friend ? <Friend/> : quick ? <Quick/> : <App/>}</GlassSurfaceProvider>);

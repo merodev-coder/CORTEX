@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { GlassButton } from '../../../../visuals/controls/glass-button';
 import { GlassSelect } from '../../../../visuals/controls/glass-select';
 import { GlassInput } from '../../../../visuals/controls/glass-input';
-import { Mark } from '../../../../visuals/Signal';
+
 
 export type Status = { connection?: {origin:string;alias:string;model:string}; models:string[]; defaultModel:string };
 
@@ -86,7 +86,7 @@ export function Quick(){
     return ()=>{off();window.removeEventListener('keydown',close);window.removeEventListener('focus',start)};
   },[]);
   return <section className="quick">
-    <header><Mark/><strong>{waiting?'Working…':listening?'Listening…':'CORTEX'}</strong>
+    <header><i className="sprite"/><strong>{waiting?'Working…':listening?'Listening…':'Backsol'}</strong>
       <VoiceStrings level={level} live={listening&&!waiting}/>
       <GlassButton size="sm" onClick={()=>window.cortex.dismiss()}>Close</GlassButton></header>
     <form onSubmit={e=>{e.preventDefault();void run(text)}}>

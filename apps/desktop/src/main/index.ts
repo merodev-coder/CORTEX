@@ -10,7 +10,7 @@ import { WorkspaceFileService } from './workspaces.js';
 import { WorkspaceInspectionService, workspaceInspectionCommands } from './workspace-inspections.js';
 
 let backendOrigin = 'http://127.0.0.1:4317';
-const backendTokenPath = join(getCortexDataDirectory(), 'desktop-api-token');
+const backendTokenPath = join(getBacksolDataDirectory(), 'desktop-api-token');
 const streamControllers = new Map<string, AbortController>();
 const agentOperationControllers = new Map<string, AbortController>();
 let cachedApiToken: string | undefined;
@@ -57,7 +57,7 @@ const workspaceInspectionInput = z.object({
   command: z.enum(['git_status', 'git_diff_stat', 'git_diff', 'git_staged_diff', 'git_recent']),
 }).strict();
 
-function getCortexDataDirectory(): string {
+function getBacksolDataDirectory(): string {
   if (process.platform === 'win32') return join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'CORTEX');
   if (process.platform === 'darwin') return join(homedir(), 'Library', 'Application Support', 'CORTEX');
   return join(process.env.XDG_DATA_HOME ?? join(homedir(), '.local', 'share'), 'CORTEX');
@@ -89,7 +89,7 @@ async function backendJson(path: string, init?: RequestInit, timeoutMs = 10_000)
 
 function registerBackendHandlers(workspaces: WorkspaceFileService, inspections: WorkspaceInspectionService): void {
   ipcMain.handle('app:open-project', async () => {
-    await shell.openExternal('https://github.com/merodev-coder/CORTEX');
+    await shell.openExternal('https://github.com/merodev-coder/PIXEL');
   });
   ipcMain.handle('backend:health', async () => {
     const controller = new AbortController();
@@ -108,7 +108,7 @@ function registerBackendHandlers(workspaces: WorkspaceFileService, inspections: 
   });
   ipcMain.handle('provider:ollama-status', () => backendJson('/providers/ollama/status'));
   ipcMain.handle('provider:configure', async (event, input: unknown) => {
-    if (event.senderFrame !== event.sender.mainFrame || !BrowserWindow.fromWebContents(event.sender)?.isFocused()) throw new Error('Focus CORTEX');
+    if (event.senderFrame !== event.sender.mainFrame || !BrowserWindow.fromWebContents(event.sender)?.isFocused()) throw new Error('Focus Backsol');
     const config = z.object({url:z.string().url().max(2048),model:z.string().min(1).max(128),key:z.string().max(4096),consent:z.literal(true)}).strict().nullable().parse(input);
     if (config) {
       const endpoint = new URL(config.url);
@@ -249,7 +249,7 @@ function registerBackendHandlers(workspaces: WorkspaceFileService, inspections: 
   });
   ipcMain.handle('workspace:list', () => workspaces.listWorkspaces().map(({ id, name }) => ({ id, name })));
   ipcMain.handle('workspace:choose', async () => {
-    const result = await dialog.showOpenDialog({ title: 'Choose a CORTEX workspace', properties: ['openDirectory', 'createDirectory'] });
+    const result = await dialog.showOpenDialog({ title: 'Choose a Backsol workspace', properties: ['openDirectory', 'createDirectory'] });
     const directory = result.filePaths[0];
     if (result.canceled || !directory) return null;
     const { id, name } = await workspaces.grantDirectory(directory);
@@ -287,7 +287,7 @@ function registerBackendHandlers(workspaces: WorkspaceFileService, inspections: 
     const confirmation = await dialog.showMessageBox({
       type: 'warning', title: 'Create proposed file?',
       message: `Create “${parsed.data.path}” in ${grant.name}?`,
-      detail: 'CORTEX will create a new file with the reviewed contents. Existing files will not be overwritten.',
+      detail: 'Backsol will create a new file with the reviewed contents. Existing files will not be overwritten.',
       buttons: ['Cancel', 'Create file'], defaultId: 0, cancelId: 0, noLink: true,
     });
     if (confirmation.response !== 1) return { cancelled: true };
@@ -303,7 +303,7 @@ function registerBackendHandlers(workspaces: WorkspaceFileService, inspections: 
     const confirmation = await dialog.showMessageBox({
       type: 'question', title: 'Run read-only Git inspection?',
       message: `Run “${definition.display}” in ${grant.name}?`,
-      detail: 'CORTEX will run this fixed Git inspection without a shell. It will not run project scripts or modify workspace files.',
+      detail: 'Backsol will run this fixed Git inspection without a shell. It will not run project scripts or modify workspace files.',
       buttons: ['Cancel', 'Run inspection'], defaultId: 0, cancelId: 0, noLink: true,
     });
     if (confirmation.response !== 1) return { cancelled: true };
@@ -348,8 +348,8 @@ async function createWindow(): Promise<void> {
     height: 920,
     minWidth: 900,
     minHeight: 640,
-    title: 'CORTEX',
-    icon: join(import.meta.dirname,'../native/cortex.ico'),
+    title: 'Backsol',
+    icon: join(import.meta.dirname,'../native/friend.ico'),
     backgroundColor: '#090c20',
     autoHideMenuBar: true,
     webPreferences: {
@@ -393,17 +393,19 @@ function isAllowedRendererNavigation(url: string): boolean {
   }
 }
 
+// Preserve grants and shortcut preferences from the original Windows release.
+if(app.isPackaged)app.setPath('userData',join(app.getPath('appData'),'CORTEX'));
 if (!app.requestSingleInstanceLock()) app.quit();
 else app.whenReady().then(async () => {
   app.on('second-instance',()=>{
-    const current = BrowserWindow.getAllWindows()[0];
+    const current = BrowserWindow.getAllWindows().find(w=>!w.isAlwaysOnTop());
     if (current?.isMinimized()) current.restore();
     current?.show();
     current?.focus();
   });
   if (app.isPackaged) {
     const backend = utilityProcess.fork(join(app.getAppPath(),'backend/dist/main.js'),[],{
-      serviceName:'CORTEX local backend', env:{...process.env,PORT:'0'}
+      serviceName:'Backsol local backend', env:{...process.env,PORT:'0'}
     });
     // Only talk to this launch's backend, even during an immediate restart.
     let quitting = false;
@@ -421,14 +423,14 @@ else app.whenReady().then(async () => {
     });
     if(!ready){
       backend.kill();
-      dialog.showErrorBox('Cortex could not start','The local backend did not become ready. Close Cortex and retry.');
+      dialog.showErrorBox('Backsol could not start','The local backend did not become ready. Close Backsol and retry.');
       app.quit();
       return;
     }
     app.once('before-quit',()=>{quitting=true;backend.kill()});
     backend.once('exit',()=>{
       if (!quitting) {
-        dialog.showErrorBox('CORTEX backend stopped','Close other CORTEX backend processes and restart the app.');
+        dialog.showErrorBox('Backsol backend stopped','Close other Backsol backend processes and restart the app.');
         app.quit();
       }
     });

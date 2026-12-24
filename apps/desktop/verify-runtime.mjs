@@ -7,10 +7,28 @@ const description = 'Runtime check ' + randomUUID();
 for (const firstLaunch of [true, false]) {
   const app = await _electron.launch({ executablePath: process.argv[2], timeout: 30000 });
   try {
-    const page = await app.firstWindow({ timeout: 20000 });
+    async function findWindow(predicate){
+      for(let tries=0;tries<150;tries++){
+        const win=app.windows().find(predicate);
+        if(win)return win;
+        await new Promise(resolve=>setTimeout(resolve,200));
+      }
+      throw Error('Missing window: '+predicate);
+    }
+    const main = (p) => !p.url().includes('#') && p.url().includes('index.html');
+    const page = await findWindow(main);
     page.on('pageerror', error => console.error(error.message));
     await page.waitForFunction(async () => window.cortex && (await window.cortex.backendHealth()).status === 'online',
       undefined, { timeout: 30000, polling: 500 });
+    const pet = (p)=>p.url().endsWith('#friend');
+    const companion = await findWindow(pet);
+    await companion.locator('.pet').click({timeout:10000});
+    const overlay = (p)=>p.url().endsWith('#quick');
+    const panel = await findWindow(overlay);
+    await panel.locator('.quick canvas.strings').waitFor({timeout:10000});
+    await panel.keyboard.press('Escape');
+    await page.bringToFront();
+    console.log('Character opened voice panel');
     const sidebar = (name) => page.getByRole('button', {name, exact:true});
     if(firstLaunch) await sidebar('Collapse sidebar').click({timeout:10000});
     await sidebar('Expand sidebar').waitFor({timeout:10000});

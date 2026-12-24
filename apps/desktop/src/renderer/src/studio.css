@@ -1,10 +1,10 @@
 /* Silver, graphite and porcelain. Keep editor previews in their original colors. */
 :root{color-scheme:dark;--purple:#efefef;--gold:#e7e7e7;--ink:#161617;--lime:#fafafa}
 body{background:#101011;color:#f8f8f8;font-family:'Inter Variable',system-ui,sans-serif}
-.desktop-shell{background:radial-gradient(ellipse at 80% -30%,#5a5a5f,#242427 45%,#111113 85%);grid-template-columns:235px minmax(0,1fr);filter:grayscale(1)}
+.desktop-shell{background:radial-gradient(ellipse at 68% 38%,#353969,#1b1e41 58%,#10112c 96%);grid-template-columns:235px minmax(0,1fr);filter:none}
 .desktop-shell .sidebar{padding:24px 18px;background:#11111499;border-right:1px solid #ffffff14}
 .sidebar .brand{font-weight:720;font-size:20px;letter-spacing:-.04em;gap:10px}
-.sidebar .brand svg,.quick header svg:first-child{width:26px;height:26px;filter:grayscale(1)}
+.sidebar .brand svg,.quick header svg:first-child{width:26px;height:26px;filter:none}
 .sidebar nav button{justify-content:flex-start;border-radius:14px;font-size:14px}
 .sidebar nav button span{width:auto;color:inherit;font-size:inherit}
 .sidebar nav button.active,.conversation-item.selected{background:#ffffff19;box-shadow:inset 0 1px #ffffff26}
@@ -38,7 +38,7 @@ body{background:#101011;color:#f8f8f8;font-family:'Inter Variable',system-ui,san
 .settings-view [role=status]{overflow-wrap:anywhere}
 .desktop-shell .task-result{white-space:pre-wrap;overflow-wrap:anywhere}
 .floating,.floating #root{background:transparent!important;margin:0;min-height:0;overflow:hidden}
-.floating .quick{margin:6px auto;padding:18px 22px;width:calc(100% - 16px);border-radius:32px;background:linear-gradient(130deg,#353538fc,#111113fa);box-shadow:inset 0 1px #ffffff43,0 6px 14px #0003;border:1px solid #ffffff30;filter:grayscale(1);display:grid;gap:14px}
+.floating .quick{margin:6px auto;padding:18px 22px;width:calc(100% - 16px);border-radius:32px;background:linear-gradient(130deg,#353538fc,#111113fa);box-shadow:inset 0 1px #ffffff43,0 6px 14px #0003;border:1px solid #ffffff30;filter:none;display:grid;gap:14px}
 .quick header,.quick form,.quick .dest,.levels{display:flex;align-items:center;gap:12px}
 .quick header strong,.quick form>:first-child{flex:1}
 .quick input{color:white}
@@ -68,3 +68,21 @@ html:has(.floating){background:transparent}
 .desktop-shell .voice-stage h2{font-size:34px;letter-spacing:-.045em;font-weight:530}
 .desktop-shell .chat-header:has(.chat-model-actions:empty){display:none}
 @media(prefers-reduced-motion:reduce){.desktop-shell{transition:none}}
+.sprite{display:block;width:30px;height:36px;background:center/contain no-repeat url('../../../../visuals/friend.svg');image-rendering:pixelated;pointer-events:none}
+html:has(.character),body.character,body.character #root{background:transparent!important;min-height:0;overflow:hidden}
+body.character .pet{display:grid;place-items:center;cursor:grab;touch-action:none;width:92px;height:112px;padding:0;background:transparent!important;box-shadow:none!important;backdrop-filter:none!important;border:0;outline-offset:-3px}
+.pet:active{cursor:grabbing}
+.pet .sprite{width:75px;height:90px;filter:drop-shadow(0 2px 0 #fff9) drop-shadow(0 5px 4px #16183b40)}
+.desktop-shell .voice-stage .sprite{height:126px;width:105px;margin-bottom:18px;filter:drop-shadow(0 2px 0 #f6f3e966) drop-shadow(0 12px 12px #10112c88)}
+.desktop-shell .voice-stage h2{font-style:normal;font-size:clamp(24px,2.4vw,44px);color:#f6f3e9}
+.desktop-shell .sidebar{background:#11132b9e}
+.desktop-shell .sidebar nav .new-chat,.desktop-shell .accent,.desktop-shell .send-button{background:#dcf64c;color:#16183b}
+.desktop-shell .sidebar nav button.active{color:#dcf64c;background:#edf2ff16}
+.floating .quick{background:linear-gradient(130deg,#393c6bfa,#141634fb)}
+.desktop-shell .dashboard{background-image:radial-gradient(#fff1 .8px,transparent .9px);background-size:12px 12px}
+@media(prefers-reduced-motion:no-preference){
+  .pet .sprite,.voice-stage .sprite{animation:idle 2s steps(2,end) infinite alternate;transform-origin:bottom center}
+  .pet:hover .sprite{animation:hop .42s steps(5,end) infinite alternate}
+  @keyframes idle{to{transform:scaleY(.96)}}
+  @keyframes hop{to{transform:translateY(-6px)}}
+}

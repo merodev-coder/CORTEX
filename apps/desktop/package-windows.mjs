@@ -12,15 +12,15 @@ const root = resolve('../..');
 const output = join(root,'release');
 mkdirSync(output,{recursive:true});
 const build = mkdtempSync(join(output,'windows-'));
-const folder = join(build,'CORTEX');
+const folder = join(build,'Backsol');
 const app = join(folder,'resources/app');
 cpSync(resolve(runtime,'..'),folder,{recursive:true,filter:path=>basename(path)!=='default_app.asar'});
-renameSync(join(folder,'electron.exe'),join(folder,'CORTEX.exe'));
+renameSync(join(folder,'electron.exe'),join(folder,'Backsol.exe'));
 // Update the packaged copy before signing. Leave the installed runtime untouched.
-const executable = join(folder, 'CORTEX.exe');
+const executable = join(folder, 'Backsol.exe');
 const image = NtExecutable.from(readFileSync(executable), { ignoreCert: true });
 const resources = NtExecutableResource.from(image);
-const icons = Data.IconFile.from(readFileSync('out/native/cortex.ico'));
+const icons = Data.IconFile.from(readFileSync('out/native/friend.ico'));
 const groups = resources.entries.filter(entry => entry.type === 14);
 if (!groups.length) throw new Error('Missing Windows icon group');
 for (const { id, lang } of groups) {
@@ -33,7 +33,7 @@ writeFileSync(executable, Buffer.from(image.generate()));
 
 mkdirSync(app,{recursive:true});
 const {version,main} = JSON.parse(readFileSync('package.json','utf8'));
-writeFileSync(join(app,'package.json'),JSON.stringify({name:'CORTEX',version,main,type:'module'}));
+writeFileSync(join(app,'package.json'),JSON.stringify({name:'Backsol',version,main,type:'module'}));
 cpSync('out',join(app,'out'),{recursive:true});
 for(const name of ['dist','drizzle','package.json']){
   cpSync('../backend/'+name,join(app,'backend',name),{recursive:true});
@@ -45,11 +45,11 @@ for(const path of modules.trim().split(/\r?\n/)){
   if(!rel.startsWith('node_modules/') || rel.startsWith('node_modules/@cortex/')) continue;
   cpSync(path,join(app,rel),{recursive:true,filter:file=>basename(file)!=='node_modules'});
 }
-const archive = join(build,'CORTEX-win-x64.zip');
-execFileSync('tar.exe',['-a','-cf',archive,'-C',build,'CORTEX'],{stdio:'inherit'});
+const archive = join(build,'Backsol-win-x64.zip');
+execFileSync('tar.exe',['-a','-cf',archive,'-C',build,'Backsol'],{stdio:'inherit'});
 console.log(archive);
 
-const installer = join(build, `CORTEX-Setup-${version}-x64.exe`);
+const installer = join(build, `Backsol-Setup-${version}-x64.exe`);
 execFileSync(require.resolve('innosetup/bin/ISCC.exe'), [
   '/Q', `/DAppVersion=${version}`, `/DPayload=${folder}`, `/O${build}`, 'windows.iss'
 ], { stdio: 'inherit' });

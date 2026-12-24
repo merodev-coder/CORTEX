@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('cortex', {
+  friendVisible: (value?:boolean)=>ipcRenderer.invoke('friend:visible',value),
+  gesture:(mode:string)=>ipcRenderer.send('friend:gesture',mode),
   trigger: () => ipcRenderer.invoke('activation:get'),
   quickAsk: (data: unknown) => ipcRenderer.invoke('quick:ask',data),
   dismiss: () => ipcRenderer.send('quick:close'),

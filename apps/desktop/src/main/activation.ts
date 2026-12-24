@@ -35,6 +35,52 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
       if (!panel.isDestroyed()) {panel.show();panel.focus();}
     } catch { if (!panel.isDestroyed()) panel.close(); }
   };
+  const preference=join(app.getPath('userData'),'companion.txt');
+  let visible=(await readFile(preference,'utf8').catch(()=>''))!=='hidden';
+  const area=screen.getPrimaryDisplay().workArea;
+  const friend=new BrowserWindow({
+    x:area.x+area.width-120,y:area.y+area.height-125,width:92,height:112,
+    frame:false,transparent:true,show:false,alwaysOnTop:true,skipTaskbar:true,resizable:false,
+    hasShadow:false,backgroundColor:'#00000000',
+    webPreferences:{preload,contextIsolation:true,nodeIntegration:false,sandbox:true,webgl:false}
+  });
+  friend.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+  friend.webContents.on('will-navigate',e=>e.preventDefault());
+  friend.on('close',event=>{if(!window.isDestroyed()){event.preventDefault();friend.hide();visible=false}});
+  let drag: { x:number;y:number;left:number;top:number;moved:boolean } | undefined;
+  const gesture=(e:Electron.IpcMainEvent,mode:string)=>{
+    if(friend.isDestroyed() || e.sender!==friend.webContents || !friend.isVisible())return;
+    const {x,y}=screen.getCursorScreenPoint();
+    if(mode==='open'){void wake();return}
+    if(mode==='start'){
+      const [left,top]=friend.getPosition();
+      drag={x,y,left,top,moved:false};
+    }else if(mode==='move' && drag){
+      if(Math.hypot(x-drag.x,y-drag.y)>5)drag.moved=true;
+      if(!drag.moved)return;
+      const bounds=screen.getDisplayNearestPoint({x,y}).workArea;
+      friend.setPosition(Math.max(bounds.x,Math.min(bounds.x+bounds.width-92,drag.left+x-drag.x)),
+                         Math.max(bounds.y,Math.min(bounds.y+bounds.height-112,drag.top+y-drag.y)));
+    }else if(mode==='end' && drag){
+      if(!drag.moved)void wake();
+      drag=undefined;
+    }else drag=undefined;
+  };
+  ipcMain.on('friend:gesture',gesture);
+  ipcMain.handle('friend:visible',async (e,value?:boolean)=>{
+    if(e.sender!==window.webContents)throw new Error('Open Settings');
+    if(typeof value==='boolean'){
+      await writeFile(preference,value?'visible':'hidden');
+      visible=value;
+      if(value)friend.showInactive();else friend.hide();
+    }
+    return visible;
+  });
+  window.webContents.once('did-finish-load',()=>{
+    const dev=!app.isPackaged && process.env.ELECTRON_RENDERER_URL;
+    const loaded=dev?friend.loadURL(dev+'#friend'):friend.loadFile(html,{hash:'friend'});
+    void loaded.then(()=>{if(visible&&!friend.isDestroyed())friend.showInactive()}).catch(()=>{visible=false});
+  });
   const dismiss=(event:Electron.IpcMainEvent)=>{if(event.sender===quick?.webContents)quick.close()};
   ipcMain.on('quick:close',dismiss);
   const stop = () => {
@@ -102,6 +148,9 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
   window.on('blur',()=>recording?.kill());
   window.once('closed',()=>{
     ipcMain.removeListener('quick:close',dismiss);
+    ipcMain.removeListener('friend:gesture',gesture);
+    ipcMain.removeHandler('friend:visible');
+    if(!friend.isDestroyed())friend.destroy();
     quick?.close();
     stop();
     recording?.kill();

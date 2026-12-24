@@ -307,7 +307,7 @@ function registerBackendHandlers(workspaces: WorkspaceFileService, inspections: 
       buttons: ['Cancel', 'Run inspection'], defaultId: 0, cancelId: 0, noLink: true,
     });
     if (confirmation.response !== 1) return { cancelled: true };
-    const root = await workspaces.resolveGrantedRoot(grant.id);
+    const root = await workspaces.inspectionRoot(grant.id);
     return { cancelled: false, result: await inspections.run(grant.id, root, parsed.data.command) };
   });
   ipcMain.handle('workspace:mkdir', (_event, input: unknown) => {
@@ -342,7 +342,7 @@ function registerBackendHandlers(workspaces: WorkspaceFileService, inspections: 
   });
 }
 
-async function createWindow(): Promise<void> {
+async function createWindow(workspaces: WorkspaceFileService): Promise<void> {
   const window = new BrowserWindow({
     width: 1420,
     height: 920,
@@ -362,6 +362,34 @@ async function createWindow(): Promise<void> {
     },
   });
 
+  ipcMain.handle('access:settings', async (event, input: unknown) => {
+    if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) throw new Error('Open Settings');
+    const action = z.discriminatedUnion('type', [
+      z.object({type:z.literal('list')}),
+      z.object({type:z.enum(['file','folder'])}),
+      z.object({type:z.literal('restore'),path:z.string()}),
+      z.object({type:z.literal('quick'),id:z.string().uuid(),enabled:z.boolean()})
+    ]).parse(input);
+    if (action.type === 'file' || action.type === 'folder') {
+      const result = await dialog.showOpenDialog(window, {
+        title: 'Protect from Pixel',
+        properties: [action.type === 'file' ? 'openFile' : 'openDirectory','multiSelections']
+      });
+      if (!result.canceled) await workspaces.protect(result.filePaths);
+    } else if (action.type === 'restore' && workspaces.protections().includes(action.path)) {
+      const result = await dialog.showMessageBox(window, {buttons:['Cancel','Remove protection'],cancelId:0,defaultId:0,
+        message:'Remove protection for this path?',detail:action.path});
+      if (result.response === 1) await workspaces.restore(action.path);
+    } else if (action.type === 'quick') {
+      const root = await workspaces.resolveGrantedRoot(action.id);
+      if (!action.enabled || (await dialog.showMessageBox(window, {
+        buttons:['Cancel','Allow creation'],cancelId:0,defaultId:0,message:'Allow quick creation in this folder?',
+        detail:root+'\nPixel may create new folders with up to eight text files from voice or typed requests, including AI suggestions, without asking again. Existing files cannot be overwritten.'
+      })).response === 1) await workspaces.setQuickCreate(action.id,action.enabled);
+    }
+    return {grants:workspaces.listWorkspaces(), protectedPaths:workspaces.protections()};
+  });
+  window.once('closed',()=>ipcMain.removeHandler('access:settings'));
   await registerActivation(window, join(import.meta.dirname,'../preload/index.cjs'),join(import.meta.dirname,'../renderer/index.html'));
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event, url) => {
@@ -443,14 +471,20 @@ else app.whenReady().then(async () => {
       },
     });
   });
-  const workspaces = new WorkspaceFileService(join(app.getPath('userData'), 'workspace-grants.json'));
-  await workspaces.initialize();
+  const workspaces = new WorkspaceFileService(join(app.getPath('userData'), 'workspace-grants.json'),
+    [app.getPath('userData'),getPixelDataDirectory(),...(app.isPackaged?[join(process.execPath,'..')]:[])]);
+  try { await workspaces.initialize(); }
+  catch {
+    dialog.showErrorBox('Pixel cannot load file permissions','Check the permissions file in '+app.getPath('userData')+'. Pixel stopped to keep protected files inaccessible.');
+    app.quit();
+    return;
+  }
   const inspections = new WorkspaceInspectionService(join(app.getPath('userData'), 'workspace-grants.json.audit.jsonl'));
   registerBackendHandlers(workspaces, inspections);
   registerActions(workspaces,backendJson);
-  await createWindow();
+  await createWindow(workspaces);
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) void createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) void createWindow(workspaces);
   });
 });
 

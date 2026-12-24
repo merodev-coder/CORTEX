@@ -23,6 +23,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck:desktop
+      - run: node --import tsx --test apps/desktop/workspaces.test.ts
       - run: npm run package:windows
       - name: Verify installation and removal
         shell: pwsh

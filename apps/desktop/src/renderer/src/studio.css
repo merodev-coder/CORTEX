@@ -88,4 +88,10 @@ body.character .pet{display:grid;place-items:center;cursor:grab;touch-action:non
 }
 body.character .pet{border:0!important;outline:none!important}
 body.character .pet:focus-visible{outline:2px solid #dcf64c!important}
+.settings-view .access{grid-column:1/-1}
+.access h2{font-size:20px;font-weight:600;margin-top:10px}
+.access-actions,.access-row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.access-row{justify-content:space-between;padding:12px 0;border-top:1px solid #ffffff24}
+.access-row code{font-size:14px;overflow-wrap:anywhere}
+.access button{white-space:nowrap}
 

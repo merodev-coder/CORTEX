@@ -6,6 +6,10 @@ Local inference and local data are the default direction. External AI providers 
 
 ## Workspace access
 
+In Settings → File access, protect files or entire folders by path. This overrides overlapping workspace grants and blocks workspace reads, edits, search results, parent moves and deletions. Git checks are unavailable in workspaces containing protected paths. Protection stays at the selected path if an outside program moves the file. It does not erase previous chats, revoke sent attachments or isolate other Windows processes. Avoid workspaces that untrusted processes can modify concurrently.
+
+Quick creation is off by default. A native confirmation enables it per workspace for new folders containing up to eight text files. Voice recognition and model output can be wrong. Use a dedicated project folder and choose Ask each time to disable the permission.
+
 Users grant access to specific workspace roots through the native desktop folder picker. Electron main persists those grants and validates relative paths for every file operation, rejecting traversal and symlinks. Deletion requires a native confirmation and is recorded in a local JSON Lines audit file. The renderer receives file contents only through the narrow preload API and only for a granted root.
 
 The user can explicitly attach the currently open text file to a chat message. CORTEX stores that attachment with the local conversation and includes it in the selected local model's prompt as untrusted reference data. It does not grant the model general workspace browsing or write access.

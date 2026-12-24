@@ -64,10 +64,12 @@ export function registerActions(workspaces:WorkspaceFileService, request:(path:s
       const grant=workspaces.listWorkspaces().find(item=>item.id===workspace);
       if(!grant) return 'Choose a workspace first. You can grant a folder from Files.';
       if(new Set(plan.files.map(item=>item.name.toLowerCase())).size!==plan.files.length) return 'Duplicate filenames. No files created.';
-      const confirm=await dialog.showMessageBox(win,{type:'question',buttons:['Cancel','Create'],defaultId:0,cancelId:0,
+      if (!grant.quickCreate) {
+        const confirm=await dialog.showMessageBox(win,{type:'question',buttons:['Cancel','Create'],defaultId:0,cancelId:0,
         message:'Create '+plan.name+' inside '+grant.root+'?',
         detail:plan.files.map(item=>item.name+' · '+item.content.length+' characters').join('\n') || 'Empty folder. Existing folders cannot be overwritten.'});
-      if(confirm.response!==1) return 'Cancelled.';
+        if(confirm.response!==1) return 'Cancelled.';
+      }
       await workspaces.createFolder(grant.id,plan.name);
       let count=0;
       for(const item of plan.files){

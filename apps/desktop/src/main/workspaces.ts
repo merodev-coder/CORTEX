@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { appendFile, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 
-export interface WorkspaceGrant { id: string; name: string; root: string }
+export interface WorkspaceGrant { id: string; name: string; root: string; quickCreate?: boolean }
 export interface WorkspaceEntry { name: string; kind: 'file' | 'directory' | 'symlink' | 'other'; size: number }
 
 const maxFileBytes = 2 * 1024 * 1024;
@@ -12,7 +12,46 @@ const maxSearchResults = 100;
 export class WorkspaceFileService {
   private grants = new Map<string, WorkspaceGrant>();
 
-  constructor(private readonly grantsFile: string) {}
+  private excluded = new Set<string>();
+  private writes = Promise.resolve();
+
+  constructor(private readonly grantsFile: string, private readonly privateRoots: string[] = []) {}
+
+  protections() { return [...this.excluded]; }
+
+  async protect(paths: string[]) {
+    const canonical = await Promise.all(paths.map(path => realpath(path)));
+    for (const path of canonical) this.excluded.add(path);
+    await this.persist();
+  }
+
+  async restore(path: string) {
+    if (!this.excluded.delete(path)) throw new Error('Unknown protected path');
+    try { await this.persist(); }
+    catch (error) { this.excluded.add(path); throw error; }
+  }
+
+  async setQuickCreate(id: string, enabled: boolean) {
+    const grant = this.getGrant(id);
+    grant.quickCreate = enabled;
+    try { await this.persist(); }
+    catch (error) { grant.quickCreate = false; throw error; }
+  }
+
+  private blocked(path: string, includeChildren = false) {
+    return [...this.privateRoots, ...this.excluded].some(root =>
+      this.isContained(root, path) || (includeChildren && this.isContained(path, root)));
+  }
+
+  private check(path: string, includeChildren = false) {
+    if (this.blocked(path, includeChildren)) throw new Error('Protected by Pixel file access settings');
+  }
+
+  async inspectionRoot(id: string) {
+    const root = await this.resolveGrantedRoot(id);
+    this.check(root, true);
+    return root;
+  }
 
   async initialize(): Promise<void> {
     let stored: string;
@@ -24,17 +63,22 @@ export class WorkspaceFileService {
       await this.persist();
       return;
     }
-    let saved: unknown;
-    try { saved = JSON.parse(stored) as unknown; }
-    catch { await this.persist(); return; }
-    if (!Array.isArray(saved)) { await this.persist(); return; }
+    // Older installations stored just the grants array.
+    const data = JSON.parse(stored);
+    const saved = Array.isArray(data) ? data : data?.grants;
+    const exclusions = Array.isArray(data) ? [] : data?.protectedPaths;
+    if (!Array.isArray(saved) || !Array.isArray(exclusions) ||
+        exclusions.some(path => typeof path !== 'string' || !isAbsolute(path))) {
+      throw new Error('Invalid workspace permissions');
+    }
+    this.excluded = new Set(exclusions);
     for (const item of saved) {
       if (!item || typeof item !== 'object') continue;
       const candidate = item as Partial<WorkspaceGrant>;
       if (typeof candidate.id !== 'string' || !/^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(candidate.id) || typeof candidate.root !== 'string') continue;
       try {
         const root = await realpath(candidate.root);
-        if ((await stat(root)).isDirectory()) this.grants.set(candidate.id, { id: candidate.id, root, name: basename(root) || root });
+        if (root === candidate.root && (await stat(root)).isDirectory()) this.grants.set(candidate.id, { id: candidate.id, root, name: basename(root) || root, quickCreate: candidate.quickCreate === true });
       } catch { /* A moved or removed grant is ignored. */ }
     }
     await this.persist();
@@ -48,11 +92,13 @@ export class WorkspaceFileService {
     if (root !== grant.root || !(await stat(root)).isDirectory()) {
       throw new Error('The granted workspace root is no longer available at its approved location');
     }
+    this.check(root);
     return root;
   }
 
   async grantDirectory(directory: string): Promise<WorkspaceGrant> {
     const root = await realpath(directory);
+    this.check(root);
     if (!(await stat(root)).isDirectory()) throw new Error('Selected workspace is not a directory');
     const existing = [...this.grants.values()].find((grant) => grant.root === root);
     if (existing) return existing;
@@ -75,6 +121,7 @@ export class WorkspaceFileService {
     const output: WorkspaceEntry[] = [];
     for (const entry of entries) {
       const target = resolve(directory, entry.name);
+      if (this.blocked(target)) continue;
       try {
         const info = await lstat(target);
         const kind = info.isSymbolicLink() ? 'symlink' : info.isDirectory() ? 'directory' : info.isFile() ? 'file' : 'other';
@@ -149,6 +196,8 @@ export class WorkspaceFileService {
     const to = await this.resolvePath(id, destination, true);
     try { await stat(to); throw new Error('Destination already exists'); }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+    this.check(from, true);
+    this.check(to, true);
     await rename(from, to);
   }
 
@@ -156,6 +205,7 @@ export class WorkspaceFileService {
     const path = await this.resolvePath(id, requestedPath);
     const grant = this.getGrant(id);
     if (path === grant.root) throw new Error('The workspace root cannot be deleted');
+    this.check(path, true);
     await rm(path, { recursive: true, force: false });
     await appendFile(`${this.grantsFile}.audit.jsonl`, `${JSON.stringify({ at: new Date().toISOString(), workspaceId: id, operation: 'delete', path: relative(grant.root, path).split(sep).join('/') })}\n`, { mode: 0o600 });
   }
@@ -164,19 +214,21 @@ export class WorkspaceFileService {
     const needle = query.trim().toLocaleLowerCase();
     if (!needle) return [];
     if (needle.length > 200) throw new Error('Search query is too long');
-    const root = this.getGrant(id).root;
+    const root = await this.resolveGrantedRoot(id);
     const pending = [root];
     const results: Array<{ path: string; kind: 'file' | 'directory' }> = [];
     let scanned = 0;
     while (pending.length && scanned < maxSearchEntries && results.length < maxSearchResults) {
       const directory = pending.pop();
       if (!directory) break;
+      if (this.blocked(directory)) continue;
       let entries;
       try { entries = await readdir(directory, { withFileTypes: true }); } catch { continue; }
       for (const entry of entries) {
         if (++scanned > maxSearchEntries) break;
         if (entry.isSymbolicLink()) continue;
         const path = resolve(directory, entry.name);
+        if (this.blocked(path)) continue;
         const relativePath = relative(root, path);
         const kind = entry.isDirectory() ? 'directory' : entry.isFile() ? 'file' : null;
         if (kind && entry.name.toLocaleLowerCase().includes(needle)) {
@@ -196,20 +248,28 @@ export class WorkspaceFileService {
   }
 
   private async resolvePath(id: string, requestedPath: string, allowMissing = false): Promise<string> {
-    const root = this.getGrant(id).root;
+    const root = await this.resolveGrantedRoot(id);
+    if (requestedPath.includes(':') || requestedPath.split(/[\\/]/).some(part =>
+      part === '..' || (part !== '.' && /[. ]$/.test(part)))) throw new Error('Invalid workspace path');
     if (isAbsolute(requestedPath)) throw new Error('Absolute paths are not accepted');
     const candidate = resolve(root, requestedPath);
+    this.check(candidate);
     if (!this.isContained(root, candidate)) throw new Error('Path is outside the granted workspace');
     await this.rejectSymlinkComponents(root, requestedPath, allowMissing);
     try {
       const canonical = await realpath(candidate);
+      this.check(canonical);
+      const info = await stat(canonical);
+      if (info.isFile() && info.nlink > 1) throw new Error('Hard-linked files are unavailable');
       if (!this.isContained(root, canonical)) throw new Error('Path resolves outside the granted workspace');
       return canonical;
     } catch (error) {
       if (!allowMissing || (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       const parent = await realpath(dirname(candidate));
       if (!this.isContained(root, parent)) throw new Error('Path resolves outside the granted workspace');
-      return resolve(parent, basename(candidate));
+      const target = resolve(parent, basename(candidate));
+      this.check(target);
+      return target;
     }
   }
 
@@ -232,10 +292,16 @@ export class WorkspaceFileService {
     return within === '' || (within !== '..' && !within.startsWith(`..${sep}`) && !isAbsolute(within));
   }
 
-  private async persist(): Promise<void> {
+  private persist(): Promise<void> {
+    const next = this.writes.then(() => this.save());
+    this.writes = next.catch(() => undefined);
+    return next;
+  }
+
+  private async save(): Promise<void> {
     await mkdir(dirname(this.grantsFile), { recursive: true });
     const temporary = `${this.grantsFile}.${randomUUID()}.tmp`;
-    await writeFile(temporary, JSON.stringify(this.listWorkspaces(), null, 2), { mode: 0o600 });
+    await writeFile(temporary, JSON.stringify({grants:this.listWorkspaces(), protectedPaths:this.protections()}, null, 2), { mode: 0o600 });
     try { await rename(temporary, this.grantsFile); }
     catch (error) { await rm(temporary, { force: true }).catch(() => undefined); throw error; }
   }

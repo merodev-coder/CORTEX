@@ -1,4 +1,5 @@
 import {Friend} from './Friend';
+import {Access, type Change, type Policy} from './Access';
 import { PanelLeft, MessageCircle, Folder, Layers, Plus, Settings2, ListChecks, Trash2 } from 'lucide-react';
 import { VoiceStrings } from './VoiceStrings';
 import { GlassSurfaceProvider } from '../../../../visuals/controls/glass-surface';
@@ -79,6 +80,7 @@ declare global {
       onConversationEvent: (callback: (event: { requestId: string; event: string; data: unknown }) => void) => () => void;
       listWorkspaces: () => Promise<Workspace[]>;
       chooseWorkspace: () => Promise<Workspace | null>;
+      accessSettings: (change:Change) => Promise<Policy>;
       revokeWorkspace: (id: string) => Promise<void>;
       listWorkspaceFiles: (id: string, path: string) => Promise<WorkspaceEntry[]>;
       readWorkspaceFile: (id: string, path: string) => Promise<{ content: string; size: number }>;
@@ -925,7 +927,13 @@ function App() {
         </section> : <div className="settings-view"><ProviderSettings current={ollama?.connection} changed={async()=>{
           setSelectedId(null);setMessages([]);setAgentPlan(null);setFileProposal(null);setPendingAttachment(null);
           setDraft('');setRetryPrompt(null);defaultModelInitialized.current=false;await refresh();
-        }}/><Activation/></div>}
+        }}/><Activation/><Access beforeChange={canLeaveOpenFile} refresh={()=>{
+          searchSequence.current++;
+          setWorkspaceEntries([]);setFileSearchResults([]);setInspection(null);
+          setOpenFilePath(null);setOpenFileContent('');setPendingAttachment(null);
+          savedFile.current={path:null,content:''};
+          if(workspaceId)void loadWorkspaceDirectory(workspaceId,'');
+        }}/></div>}
       </main>
     </div>
   );

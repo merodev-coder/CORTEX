@@ -91,4 +91,8 @@ body.character .pet:focus-visible{outline:2px solid #dcf64c!important}
 .access-row{justify-content:space-between;padding:12px 0;border-top:1px solid #ffffff24}
 .access-row code{font-size:14px;overflow-wrap:anywhere}
 .access button{white-space:nowrap}
+.dashboard .windowbar{gap:12px;flex-wrap:wrap;min-height:66px;height:auto;padding:10px 0}
+.windowbar .privacy{max-width:32ch;overflow-wrap:anywhere}
+.update-notice{display:flex;align-items:center;gap:12px;color:#f6f3e9;font-size:14px;flex-wrap:wrap}
+.update-notice button{white-space:nowrap}
 

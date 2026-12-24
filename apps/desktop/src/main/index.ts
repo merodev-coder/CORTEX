@@ -1,4 +1,5 @@
 import { registerActivation } from './activation.js';
+import { registerUpdates } from './updates.js';
 import { registerActions } from './actions.js';
 import { app, BrowserWindow, dialog, ipcMain, session, shell, utilityProcess } from 'electron';
 import { readFile } from 'node:fs/promises';
@@ -390,6 +391,7 @@ async function createWindow(workspaces: WorkspaceFileService): Promise<void> {
     return {grants:workspaces.listWorkspaces(), protectedPaths:workspaces.protections()};
   });
   window.once('closed',()=>ipcMain.removeHandler('access:settings'));
+  registerUpdates(window);
   await registerActivation(window, join(import.meta.dirname,'../preload/index.cjs'),join(import.meta.dirname,'../renderer/index.html'));
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event, url) => {

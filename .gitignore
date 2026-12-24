@@ -10,6 +10,7 @@ coverage/
 *.sqlite3
 *.db
 release/
+.pixel-keys/
 .agents/skills/
 out/
 .DS_Store

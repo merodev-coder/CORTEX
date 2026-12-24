@@ -1,10 +1,17 @@
 import assert from 'node:assert/strict';
 import { _electron } from 'playwright-core';
 import { randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { dirname } from 'node:path';
 
 if (process.env.GITHUB_ACTIONS !== 'true') throw new Error('Run only on a disposable Windows runner');
 const description = 'Runtime check ' + randomUUID();
 for (const firstLaunch of [true, false]) {
+  if (!firstLaunch) {
+    execFileSync(process.argv[3],['/VERYSILENT','/NORESTART','/NOCLOSEAPPLICATIONS','/DIR='+dirname(process.argv[2])],
+      {windowsHide:true,timeout:120000});
+    console.log('In-place installation succeeded');
+  }
   const app = await _electron.launch({ executablePath: process.argv[2], timeout: 30000 });
   try {
     async function findWindow(predicate){
@@ -35,6 +42,7 @@ for (const firstLaunch of [true, false]) {
     console.log('Character opened voice panel');
     const sidebar = (name) => page.getByRole('button', {name, exact:true});
     await sidebar('Settings').click({timeout:10000});
+    await sidebar('Check for updates').waitFor({timeout:10000});
     await sidebar('Protect files').waitFor({timeout:10000});
     await sidebar('Protect folders').waitFor({timeout:10000});
     await page.getByLabel('API key',{exact:true}).waitFor({timeout:10000});

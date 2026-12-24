@@ -1,4 +1,5 @@
 import {Friend} from './Friend';
+import {Updates,type ReleaseInfo} from './Updates';
 import {PixelSprite} from './PixelSprite';
 import {Access, type Change, type Policy} from './Access';
 import { PanelLeft, MessageCircle, Folder, Layers, Plus, Settings2, ListChecks, Trash2 } from 'lucide-react';
@@ -48,6 +49,7 @@ declare global {
     cortex: {
       friendVisible:(value?:boolean)=>Promise<boolean>;
       onListening:(callback:(active:boolean)=>void)=>()=>void;
+      update: { (action:'check'):Promise<ReleaseInfo>; (action:'download'|'install'|'releases'):Promise<void> };
       gesture:(mode:string)=>void;
       quickAsk: (data:unknown)=>Promise<string>;
       dismiss: ()=>void;
@@ -759,6 +761,9 @@ function App() {
       <main className="dashboard" id="home">
         <header className="windowbar"><span>{pages.find(([id])=>id===view)?.[1]}</span>
           {ollama?.connection && <span className="privacy">Sending to {ollama.connection.origin}</span>}
+          <Updates settings={view==='settings'} blocked={generating || planning || proposingFile || listening ||
+            fileBusy || inspectionBusy || !!draftRun.current || !!draft.trim() || !!pendingAttachment ||
+            (!!openFilePath && openFileContent!==savedFile.current.content)}/>
         </header>
         {view === 'chat' || view === 'agent' ? <section className="chat-view">
           <header className="chat-header">

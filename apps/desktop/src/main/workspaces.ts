@@ -39,6 +39,7 @@ export class WorkspaceFileService {
   }
 
   private blocked(path: string, includeChildren = false) {
+    if (path.toLowerCase().split(sep).includes('.pixel-keys')) return true;
     return [...this.privateRoots, ...this.excluded].some(root =>
       this.isContained(root, path) || (includeChildren && this.isContained(path, root)));
   }

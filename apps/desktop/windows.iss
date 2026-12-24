@@ -42,3 +42,30 @@ Name: "{userdesktop}\Pixel"; Filename: "{app}\Pixel.exe"; WorkingDir: "{app}"; T
 
 [Run]
 Filename: "{app}\Pixel.exe"; Description: "{cm:LaunchProgram,Pixel}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Pixel.exe"; WorkingDir: "{app}"; Flags: nowait skipifnotsilent; Check: IsPixelUpdate
+
+[Code]
+function OpenProcess(Access: LongWord; Inherit: Boolean; PID: LongWord): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: THandle; Timeout: LongWord): LongWord;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function IsPixelUpdate: Boolean;
+begin
+  Result := StrToIntDef(ExpandConstant('{param:PIXELPID|0}'), 0) > 0;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Parent: THandle;
+begin
+  Result := '';
+  if not IsPixelUpdate then Exit;
+  Parent := OpenProcess($00100000, False, StrToInt(ExpandConstant('{param:PIXELPID}')));
+  if Parent = 0 then Exit;
+  if WaitForSingleObject(Parent, 30000) <> 0 then
+    Result := 'Close Pixel before updating.';
+  CloseHandle(Parent);
+end;

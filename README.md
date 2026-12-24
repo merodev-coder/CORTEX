@@ -24,6 +24,16 @@ After setup, local chat, task storage and workspace tools can run without Wi-Fi 
 3. In Files, choose a project folder. In Settings → File access, protect individual files or entire folders. Exclusions override workspace grants. Earlier conversations and attachments remain in history.
 4. Optionally enable quick creation for a workspace. Try “Create a Launch folder with tasks.txt and budget.csv” in the character panel. This simple command works without a model and creates empty files. Use a model to generate content. Source code requires confirmation and never runs automatically.
 
+## Windows updates
+
+Starting with the published 0.3.0 installer, Pixel checks GitHub Releases at launch, on reconnect and every six hours. Settings also has **Check for updates**. GitHub receives normal network request metadata. Checks send no prompts, files or provider keys. Offline work remains available.
+
+Save edits and choose **Update now**. Pixel verifies the download, installs in place and restarts. If you switch apps during the download, return to Pixel and choose **Restart to update**. Reconnect session-only providers after restarting. Portable users should download the new ZIP. Older installations need one manual upgrade to the published 0.3.0 build.
+
+### Publishing a Windows update
+
+Bump the desktop version and lockfile. Run the Windows release draft workflow against the successful main build. Download the draft installer and verify its SHA-256 against the tested Windows artifact. On the signing machine, run `node apps/desktop/sign-update.mjs <installer-path> <verified-sha256>` and attach the resulting `.exe.sig` file to the draft before publishing. Keep an encrypted backup of the ignored `.pixel-keys/update.pem` outside the repository. Never replace that key during routine builds. The Ed25519 signature protects updates and is separate from Windows Authenticode.
+
 ## Stack
 
 - Node.js, TypeScript, Fastify, SQLite, Drizzle ORM, and Zod for the local backend

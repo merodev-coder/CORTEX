@@ -31,7 +31,7 @@ try {
     }
     Write-Output "Verified Pixel $($registration.DisplayVersion) installation and installed file hashes."
     if ($env:GITHUB_ACTIONS -eq 'true') {
-        node "$PSScriptRoot/verify-runtime.mjs" "$target/Pixel.exe"
+        node "$PSScriptRoot/verify-runtime.mjs" "$target/Pixel.exe" "$setup"
         if ($LASTEXITCODE -ne 0) { throw 'Installed runtime check failed' }
     }
 } finally {

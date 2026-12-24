@@ -37,7 +37,8 @@ function Download() {
       if (!url) return setStatus('The Windows build hasn’t been published yet. You can run Pixel from source in the meantime.');
       if (typeof url !== 'string' || !url.startsWith(github+'/releases/download/')) throw new Error();
       if (dialog.current?.open) {
-        setStatus('Windows x64 · Unsigned preview. Windows may block installation. Chat with an Ollama model or connect your own API.');
+        const version = url.match(/Pixel-Setup-([\d.]+)-x64\.exe$/)?.[1];
+        setStatus(`Pixel ${version ?? ''} for Windows x64 · Unsigned preview. Windows may block installation. Run the installer to upgrade an existing copy.`);
         setDownloadUrl(url);
       }
     } catch { setStatus('Couldn’t check for a Windows build. Check GitHub Releases directly.'); }

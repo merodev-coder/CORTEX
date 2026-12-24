@@ -9,7 +9,8 @@ export function Landscape(){
     const reduce=matchMedia('(prefers-reduced-motion: reduce)');
     const actor=canvas.parentElement!.querySelector<HTMLElement>('.character')!;
     let frame=0;
-    let stops=[0,1,2];
+    let stops:number[]=[];
+    let previous=scrollY;
     const smooth=(value:number)=>{
       const a=Math.min(1,Math.max(0,value));
       return a*a*(3-2*a);
@@ -17,28 +18,29 @@ export function Landscape(){
     function size(){
       canvas.width=Math.ceil(innerWidth/Math.max(2,Math.round(innerWidth/440)));
       canvas.height=Math.round(canvas.width*innerHeight/innerWidth);
-      const middle=canvas.parentElement!.querySelector<HTMLElement>('#shortcuts')!;
-      stops=[0,middle.offsetTop,document.documentElement.scrollHeight-innerHeight];
+      stops=Array.from(canvas.parentElement!.querySelectorAll<HTMLElement>('main > section'),scene=>scene.offsetTop);
       paint(0);
     }
     function paint(time:number){
       const w=canvas.width,h=canvas.height;
       const narrow=innerWidth<=800;
-      const section=scrollY<stops[1]?0:1;
+      const section=Math.max(0,Math.min(stops.length-2,stops.filter(y=>scrollY>=y).length-1));
+      if(scrollY!==previous)actor.dataset.direction=scrollY>previous?'forward':'back';
+      previous=scrollY;
       const distance=Math.max(1,stops[section+1]-stops[section]);
-      const progress=Math.max(0,Math.min(2,section+(scrollY-stops[section])/distance));
-      const segment=Math.min(1,Math.floor(progress));
+      const progress=Math.max(0,Math.min(stops.length-1,section+(scrollY-stops[section])/distance));
+      const segment=Math.min(stops.length-2,Math.floor(progress));
       const u=progress-segment;
-      const step=reduce.matches?Math.round(u):smooth((u-.12)/.76);
+      const step=reduce.matches?Math.round(u):smooth((u-.04)/.92);
       const scroll=segment+step;
       const flight=4*step*(1-step);
-      const zoom=reduce.matches?1:1-.13*scroll-.21*flight;
+      const zoom=reduce.matches?1:1-.055*scroll-.19*flight;
       const short=narrow&&innerHeight<=570;
       const t=reduce.matches?0:time/1000;
       const base=narrow?(innerHeight<=760?.89:.81):.706;
-      const heights=[base,base-(narrow?.024:.09),base+.035];
+      const heights=[base,base-(narrow?.024:.09),base+.023,base-(narrow?.02:.055),base+.012,base+.035];
       const gap=w*(narrow?.94:.535)*zoom;
-      const anchor=short?.84:narrow?.5+.09*Math.sin(scroll*Math.PI):.743-.042*Math.sin(scroll*Math.PI*.63)+.103*Math.sin(scroll*Math.PI);
+      const anchor=short?.84:narrow?.5+.09*Math.sin(scroll*Math.PI):.743-.032*Math.sin(scroll*Math.PI*.63)+.075*Math.sin(scroll*Math.PI);
       const center=w*anchor;
       const ground=h*(heights[segment]*(1-step)+heights[segment+1]*step);
       const lift=flight*h*(narrow?.087:.205);
@@ -48,8 +50,8 @@ export function Landscape(){
       actor.style.setProperty('--label',String(Math.max(0,1-2*flight)));
       actor.style.setProperty('--tilt',String((step-.5)*24)+'deg');
       actor.toggleAttribute('data-flying',flight>.06);
-      const x=Math.floor(w*((narrow?.5:.743)-scroll*(.12)));
-      const y=Math.floor(h*(base-(narrow?.04:.095)*scroll));
+      const x=Math.floor(w*((narrow?.5:.743)-scroll*.045));
+      const y=Math.floor(h*(base-(narrow?.015:.036)*scroll));
       const r=Math.round((narrow?Math.min(w*.32,h*.152):Math.min(w*.178,h*.249))*zoom);
       let seed=115;
       function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647}
@@ -59,12 +61,6 @@ export function Landscape(){
       const glow=ctx.createRadialGradient(x,y-r,0,x,y-r,2*r);
       glow.addColorStop(0,'#fffdddb3');glow.addColorStop(.48,'#f6b99255');glow.addColorStop(1,'#e6a3c100');
       ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);
-      for(let i=0;i<w*.78;i++){
-        const px=Math.floor(rnd()*w),py=Math.floor(rnd()*h*.69);
-        ctx.fillStyle='rgba(249,248,231,'+(.42+.31*Math.sin(t*1.3+i))+')';
-        ctx.fillRect(px,py,1,1);
-        if(i%23===0){ctx.fillRect(px-1,py,3,1);ctx.fillRect(px,py-1,1,3)}
-      }
       const cy=y-r+Math.round(Math.sin(t*.34)*2+Math.min(scroll,2)*r*.16);
       for(let d=-r;d<=r;d++){
         const half=Math.floor(Math.sqrt(r*r-d*d));
@@ -121,7 +117,7 @@ export function Landscape(){
         const unit=Math.max(1,Math.round(half/29));
         ctx.fillStyle='#10132e';
         for(let k=0;k<4;k++){
-          const dir=index===1?-1:1;
+          const dir=index%2&&index!==5?-1:1;
           pine(cx+dir*Math.round(half*(.76+k*.095)),top+Math.floor(h*.09),Math.round((.18+.047*k)*h*zoom));
         }
         if(index===1){
@@ -143,7 +139,36 @@ export function Landscape(){
           }
           ctx.globalAlpha=1;
         }
-        if(index===2){
+        if(index>=2&&index<=4){
+          const dir=index===3?1:-1;
+          const a=cx+dir*Math.floor(half*.7);
+          const tile=(x:number,y:number,width:number,height:number,color:string)=>
+            box(a+x*unit,top-y*unit,width*unit,height*unit,color);
+          const gold='#ffce74',ink='#16183b',wood='#885459';
+          if(index===2){
+            // A mailbox with a raised flag.
+            tile(-1,11,2,12,wood);
+            tile(-5,16,10,6,ink);tile(-4,17,8,1,ink);
+            tile(-4,15,5,4,'#63689c');tile(-3,14,3,1,gold);
+            tile(2,21,1,8,'#f6f3e9');tile(3,21,4,3,'#ff8664');
+          }else if(index===3){
+            // A wooden trail junction.
+            tile(-1,21,2,22,wood);
+            for(let j=0;j<3;j++){
+              const y=20-j*6,d=j===1?-1:1;
+              tile(-6,y,12,4,'#bd805f');
+              tile(d===1?6:-7,y-1,1,2,'#bd805f');
+              tile(-4,y-1,6+j,1,gold);tile(-5,y-4,10,1,ink);
+            }
+          }else{
+            // Two orbiting lights over a small observatory.
+            tile(-6,8,12,9,ink);
+            for(let j=0;j<6;j++)tile(-6+j,9+j,12-j*2,1,'#838cc1');
+            tile(-3,6,2,3,gold);tile(1,6,2,3,gold);
+            for(const d of [-1,1])tile(Math.round(d*5*Math.cos(t)),20+Math.round(d*3*Math.sin(t)),2,2,d===1?'#dcf64c':'#fff');
+          }
+        }
+        if(index===5){
           // Warm cabin windows mark the local-first stop.
           const a=cx-Math.floor(half*.91),b=top-10*unit;
           box(a,b,13*unit,11*unit,'#282044');
@@ -166,6 +191,32 @@ export function Landscape(){
         ctx.globalAlpha=Math.min(scroll,1);
         ctx.fillStyle=shadow;ctx.fillRect(0,0,w,h);ctx.globalAlpha=1;
       }
+      // Draw stars after shading so they stay bright above the hills.
+      seed=901;
+      const limit=Math.min(h*.48,cy+r*.82);
+      for(let i=0;i<w*.92;i++){
+        const a=Math.floor((rnd()*w+scroll*w*.018)%w);
+        const b=Math.floor(rnd()*limit);
+        if((a-x)**2+(b-cy)**2<(r+2)**2)continue;
+        const pulse=.5+.5*Math.sin(t*(1.2+i%4*.41)+i*3.7);
+        const bright=i%14===0;
+        ctx.globalAlpha=bright?.5+.5*pulse:.17+.58*pulse;
+        ctx.fillStyle=i%5?'#f6f3e9':'#abbaff';
+        ctx.fillRect(a,b,1,1);
+        if(bright){
+          const ray=pulse>.85?2:1;
+          ctx.globalAlpha*=.64;
+          ctx.fillRect(a-ray,b,ray*2+1,1);ctx.fillRect(a,b-ray,1,ray*2+1);
+        }
+      }
+      const meteor=(t+3)%8;
+      if(meteor<1.35&&!reduce.matches){
+        for(let i=0;i<26;i++){
+          ctx.globalAlpha=(1-i/26)*Math.sin(meteor/1.35*Math.PI);
+          box(w*.92-meteor*w*.26+i,h*.08+meteor*w*.096-i*.37,1,1,'#fff6dd');
+        }
+      }
+      ctx.globalAlpha=1;
     }
     function render(time:number){
       frame=0;

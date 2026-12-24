@@ -17,7 +17,14 @@ Download the [Windows x64 preview](https://github.com/merodev-coder/PIXEL/releas
 
 After setup, local chat, task storage and workspace tools can run without Wi-Fi or an API key. The desktop backend listens only on this PC. The website is a separate download page and never needs access to desktop data.
 
-## Planned stack
+## Desktop setup for 0.3.0
+
+1. Open Pixel and minimize the main window. Drag the character to reposition it. Click it or double-tap left Alt to open the voice panel. Press Escape to close the panel.
+2. In Settings, use a local Ollama model or enter an OpenAI-compatible base URL, model ID and optional API key. External chat sends your prompts and included context to that provider. Reconnect after restarting Pixel. The key stays in memory for the session.
+3. In Files, choose a project folder. In Settings → File access, protect individual files or entire folders. Exclusions override workspace grants. Earlier conversations and attachments remain in history.
+4. Optionally enable quick creation for a workspace. Try “Create a Launch folder with tasks.txt and budget.csv” in the character panel. This simple command works without a model and creates empty files. Use a model to generate content. Source code requires confirmation and never runs automatically.
+
+## Stack
 
 - Node.js, TypeScript, Fastify, SQLite, Drizzle ORM, and Zod for the local backend
 - Electron and React for the desktop application

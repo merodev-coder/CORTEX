@@ -39,7 +39,7 @@ export function Access({beforeChange,refresh}:{beforeChange:()=>boolean;refresh:
     </div>)}
     <p>Protection applies to future workspace access. It won’t erase earlier chats or copies. Git checks are disabled in workspaces containing protected paths.</p>
     <h2>Quick creation</h2>
-    <p>Let the desktop character create new folders with up to eight text files without another prompt. Existing files stay untouched.</p>
+    <p>Let Pixel create new folders with up to eight TXT, MD, CSV or JSON files without another prompt. Source code still needs approval. Existing files stay untouched.</p>
     {policy?.grants.map(({id,root,quickCreate})=><div key={id} className="access-row">
       <code>{root}</code>
       <GlassButton size="sm" disabled={busy} onClick={()=>void update({type:'quick',id,enabled:!quickCreate})}>

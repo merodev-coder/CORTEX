@@ -80,12 +80,9 @@ body.character .pet{display:grid;place-items:center;cursor:grab;touch-action:non
 .desktop-shell .sidebar nav button.active{color:#dcf64c;background:#edf2ff16}
 .floating .quick{background:linear-gradient(130deg,#393c6bfa,#141634fb)}
 .desktop-shell .dashboard{background-image:radial-gradient(#fff1 .8px,transparent .9px);background-size:12px 12px}
-@media(prefers-reduced-motion:no-preference){
-  .pet .sprite,.voice-stage .sprite{animation:idle 2s steps(2,end) infinite alternate;transform-origin:bottom center}
-  .pet:hover .sprite{animation:hop .42s steps(5,end) infinite alternate}
-  @keyframes idle{to{transform:scaleY(.96)}}
-  @keyframes hop{to{transform:translateY(-6px)}}
-}
+.sprite.animated-pixel{background-image:url('../../../../visuals/pixel/pixel.png');background-size:400% 800%;width:40px;height:40px}
+.pet .animated-pixel{width:96px;height:96px}
+.desktop-shell .voice-stage .animated-pixel{width:144px;height:144px}
 body.character .pet{border:0!important;outline:none!important}
 body.character .pet:focus-visible{outline:2px solid #dcf64c!important}
 .settings-view .access{grid-column:1/-1}

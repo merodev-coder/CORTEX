@@ -7,13 +7,14 @@ import { z } from 'zod';
 
 const triggerSchema = z.union([z.enum(['alt','mouse4','mouse5','off']),z.string().regex(/^(Ctrl\+)?(Alt\+)?(Shift\+)?[A-Z0-9]$/).refine(v=>v.includes('+'))]);
 const native = join(import.meta.dirname,'../native/WindowsInput.exe');
-const settings = join(app.getPath('userData'),'activation.txt');
 let active = 'off';
 let watcher: ChildProcess | undefined;
 let recording: ChildProcess | undefined;
 let busy = false;
 
 export async function registerActivation(window: BrowserWindow, preload:string, html:string) {
+  const settings = join(app.getPath('userData'),'activation.txt');
+  const position = join(app.getPath('userData'),'character-position.json');
   let quick: BrowserWindow | undefined;
   const wake = async () => {
     if (window.isDestroyed()) return;
@@ -38,14 +39,29 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
   const preference=join(app.getPath('userData'),'companion.txt');
   let visible=(await readFile(preference,'utf8').catch(()=>''))!=='hidden';
   const area=screen.getPrimaryDisplay().workArea;
+  const point = await readFile(position,'utf8').then(data=>
+    z.object({x:z.number().int(),y:z.number().int()}).parse(JSON.parse(data))
+  ).catch(()=>({x:area.x+area.width-120,y:area.y+area.height-125}));
+  function keepVisible({x,y}:Electron.Point){
+    const bounds=screen.getDisplayNearestPoint({x,y}).workArea;
+    return {
+      x:Math.max(bounds.x,Math.min(bounds.x+bounds.width-92,x)),
+      y:Math.max(bounds.y,Math.min(bounds.y+bounds.height-112,y))
+    };
+  }
   const friend=new BrowserWindow({
-    x:area.x+area.width-120,y:area.y+area.height-125,width:92,height:112,
+    ...keepVisible(point),width:92,height:112,
     frame:false,transparent:true,show:false,alwaysOnTop:true,skipTaskbar:true,resizable:false,
     hasShadow:false,backgroundColor:'#00000000',
     webPreferences:{preload,contextIsolation:true,nodeIntegration:false,sandbox:true,webgl:false}
   });
   friend.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   friend.webContents.on('will-navigate',e=>e.preventDefault());
+  const reposition=()=>{
+    if(!friend.isDestroyed())friend.setBounds(keepVisible(friend.getBounds()));
+  };
+  screen.on('display-removed',reposition);
+  screen.on('display-metrics-changed',reposition);
   friend.on('close',event=>{if(!window.isDestroyed()){event.preventDefault();friend.hide();visible=false}});
   let drag: { x:number;y:number;left:number;top:number;moved:boolean } | undefined;
   const gesture=(e:Electron.IpcMainEvent,mode:string)=>{
@@ -63,6 +79,10 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
                          Math.max(bounds.y,Math.min(bounds.y+bounds.height-112,drag.top+y-drag.y)));
     }else if(mode==='end' && drag){
       if(!drag.moved)void wake();
+      else {
+        const [left,top]=friend.getPosition();
+        void writeFile(position,JSON.stringify({x:left,y:top})).catch(()=>undefined);
+      }
       drag=undefined;
     }else drag=undefined;
   };
@@ -132,8 +152,10 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
     const owner=BrowserWindow.fromWebContents(event.sender);
     if (process.platform!=='win32' || recording || !owner?.isFocused() || (owner!==window && owner!==quick) || event.senderFrame!==owner.webContents.mainFrame) throw new Error('Voice unavailable');
     return new Promise<string>((resolve,reject)=>{
+      if(!friend.isDestroyed())friend.webContents.send('friend:listening',true);
       recording=execFile(native,['dictate'],{windowsHide:true,timeout:30000,maxBuffer:64000,encoding:'utf8'},(error,result)=>{
         recording=undefined;
+        if(!friend.isDestroyed())friend.webContents.send('friend:listening',false);
         if (error) reject(new Error('Dictation failed'));
         else resolve(result.trim().slice(0,16000));
       });
@@ -147,6 +169,8 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
   ipcMain.handle('voice:stop',()=>{recording?.kill()});
   window.on('blur',()=>recording?.kill());
   window.once('closed',()=>{
+    screen.removeListener('display-removed',reposition);
+    screen.removeListener('display-metrics-changed',reposition);
     ipcMain.removeListener('quick:close',dismiss);
     ipcMain.removeListener('friend:gesture',gesture);
     ipcMain.removeHandler('friend:visible');

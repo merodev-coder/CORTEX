@@ -1,4 +1,5 @@
 import {VoiceStrings} from './VoiceStrings';
+import {PixelSprite} from './PixelSprite';
 import { useEffect, useRef, useState } from 'react';
 import { GlassButton } from '../../../../visuals/controls/glass-button';
 import { GlassSelect } from '../../../../visuals/controls/glass-select';
@@ -25,7 +26,7 @@ export function ProviderSettings({current,changed}:{current?:Status['connection'
     finally{setBusy(false)}
   }
   return <section className="provider">
-    <h1>{current?'Connected API':'Model'}</h1>
+    <h1>{current?'API selected':'Model'}</h1>
     <p>{current ? current.origin+' · '+current.model : 'Use Ollama offline or connect an OpenAI-compatible chat API without installing Ollama.'}</p>
     {current && <GlassButton disabled={busy} onClick={()=>void connect(true)}>Disconnect and use Ollama</GlassButton>}
     <GlassInput className="w-full" aria-label="API URL" type="url" placeholder="https://provider.example/v1" value={url} onValueChange={setUrl}/>
@@ -86,11 +87,11 @@ export function Quick(){
     return ()=>{off();window.removeEventListener('keydown',close);window.removeEventListener('focus',start)};
   },[]);
   return <section className="quick">
-    <header><i className="sprite"/><strong>{waiting?'Working…':listening?'Listening…':'Pixel'}</strong>
+    <header><PixelSprite pose={waiting?'turn':listening?'listen':'idle'}/><strong>{waiting?'Working…':listening?'Listening…':'Pixel'}</strong>
       <VoiceStrings level={level} live={listening&&!waiting}/>
       <GlassButton size="sm" onClick={()=>window.cortex.dismiss()}>Close</GlassButton></header>
     <form onSubmit={e=>{e.preventDefault();void run(text)}}>
-      <GlassInput className="w-full" aria-label="Quick request" value={text} onValueChange={setText} maxLength={2000} placeholder="Ask a question or open Paint" disabled={waiting}/>
+      <GlassInput className="w-full" aria-label="Quick request" value={text} onValueChange={setText} maxLength={2000} placeholder="What can I help with?" disabled={waiting}/>
       <GlassButton type="button" disabled={waiting} onClick={()=>void record()}>{listening?'Stop':'Mic'}</GlassButton>
       <GlassButton type="submit" disabled={!text.trim()||waiting||listening}>Send</GlassButton>
     </form>

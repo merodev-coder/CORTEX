@@ -22,6 +22,8 @@ for (const firstLaunch of [true, false]) {
       undefined, { timeout: 30000, polling: 500 });
     const pet = (p)=>p.url().endsWith('#friend');
     const companion = await findWindow(pet);
+    await companion.locator('.pet .animated-pixel').waitFor({timeout:10000});
+    assert.match(await companion.locator('.animated-pixel').evaluate(el=>getComputedStyle(el).backgroundImage),/^url/);
     await companion.locator('.pet').click({timeout:10000});
     const overlay = (p)=>p.url().endsWith('#quick');
     const panel = await findWindow(overlay);
@@ -32,6 +34,11 @@ for (const firstLaunch of [true, false]) {
     await page.bringToFront();
     console.log('Character opened voice panel');
     const sidebar = (name) => page.getByRole('button', {name, exact:true});
+    await sidebar('Settings').click({timeout:10000});
+    await sidebar('Protect files').waitFor({timeout:10000});
+    await sidebar('Protect folders').waitFor({timeout:10000});
+    await page.getByLabel('API key',{exact:true}).waitFor({timeout:10000});
+    assert.deepEqual(await page.evaluate(()=>window.cortex.accessSettings({type:'list'})),{grants:[],protectedPaths:[]});
     if(firstLaunch) await sidebar('Collapse sidebar').click({timeout:10000});
     await sidebar('Expand sidebar').waitFor({timeout:10000});
     if(!firstLaunch) await sidebar('Expand sidebar').click({timeout:10000});

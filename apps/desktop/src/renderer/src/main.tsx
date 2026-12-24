@@ -1,4 +1,5 @@
 import {Friend} from './Friend';
+import {PixelSprite} from './PixelSprite';
 import {Access, type Change, type Policy} from './Access';
 import { PanelLeft, MessageCircle, Folder, Layers, Plus, Settings2, ListChecks, Trash2 } from 'lucide-react';
 import { VoiceStrings } from './VoiceStrings';
@@ -46,6 +47,7 @@ declare global {
   interface Window {
     cortex: {
       friendVisible:(value?:boolean)=>Promise<boolean>;
+      onListening:(callback:(active:boolean)=>void)=>()=>void;
       gesture:(mode:string)=>void;
       quickAsk: (data:unknown)=>Promise<string>;
       dismiss: ()=>void;
@@ -874,7 +876,7 @@ function App() {
             )}
             {fileProposal && <article className="agent-file-proposal"><div className="agent-plan-heading"><span>PROPOSED FILE</span><b>Review every field before approval</b></div><small className="agent-plan-origin">Conversation: {conversations.find((conversation) => conversation.id === fileProposal.conversationId)?.title ?? 'Saved conversation'}</small><p className="agent-file-safety">Creating this file requires native approval. Existing files are protected, and the contents will not be executed.</p><label>RELATIVE FILE PATH<GlassInput value={fileProposal.proposal.path} onChange={(event) => setFileProposal((current) => current ? { ...current, proposal: { ...current.proposal, path: event.target.value } } : current)} disabled={creatingFile || Boolean(createdFilePath)} /></label><p className="agent-file-rationale">{fileProposal.proposal.rationale}</p><label>PROPOSED CONTENT<textarea value={fileProposal.proposal.content} onChange={(event) => setFileProposal((current) => current ? { ...current, proposal: { ...current.proposal, content: event.target.value } } : current)} spellCheck={false} disabled={creatingFile || Boolean(createdFilePath)} /></label><div className="agent-file-target">{workspaces.length ? <label className="workspace-picker">TARGET WORKSPACE<GlassSelect label="Destination" value={proposalWorkspaceId??workspaces[0]?.id} options={workspaces.map(w=>({label:w.name,value:w.id}))} onValueChange={setProposalWorkspaceId}/></label> : <span>No workspace is granted. Open Files to choose one.</span>}<div className="agent-plan-actions"><GlassButton size="sm" material="tinted" className="accent" disabled={creatingFile || Boolean(createdFilePath) || !workspaces.length} onClick={() => void createProposedFile()}>{creatingFile ? 'Waiting for approval…' : createdFilePath ? 'File created' : 'Create file'}</GlassButton>{!workspaces.length && <GlassButton size="sm" material="tinted" className="accent" onClick={() => setView('files')}>Open Files</GlassButton>}<GlassButton size="sm" type="button" className="agent-dismiss" onClick={() => { setFileProposal(null); setProposalWorkspaceId(null); setCreatedFilePath(null); setCreatedFileWorkspaceId(null); }}>Dismiss</GlassButton></div></div>{createdFilePath && <div className="agent-file-created" role="status"><p>Created {createdFilePath} after native approval. Existing files are never overwritten.</p><GlassButton size="sm" material="tinted" className="accent" onClick={() => void openCreatedAgentFile()}>Open in Files</GlassButton></div>}</article>}
             {(listening || (!messages.length && view==='chat')) && <div className="voice-stage">
-              {!listening&&<i className="sprite" aria-hidden="true"/>}
+              {!listening&&<PixelSprite/>}
               {listening&&<VoiceStrings level={levels.at(-1)??0} live={listening}/>}
               <h2>{listening?'Listening…':'What’s on your mind?'}</h2>
               {listening&&<p>Review your words before sending.</p>}

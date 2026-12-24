@@ -4,6 +4,11 @@ contextBridge.exposeInMainWorld('cortex', {
   accessSettings: (input:unknown) => ipcRenderer.invoke('access:settings',input),
   friendVisible: (value?:boolean)=>ipcRenderer.invoke('friend:visible',value),
   gesture:(mode:string)=>ipcRenderer.send('friend:gesture',mode),
+  onListening:(callback:(active:boolean)=>void)=>{
+    const listener=(_:unknown,active:boolean)=>callback(active);
+    ipcRenderer.on('friend:listening',listener);
+    return ()=>ipcRenderer.removeListener('friend:listening',listener);
+  },
   trigger: () => ipcRenderer.invoke('activation:get'),
   quickAsk: (data: unknown) => ipcRenderer.invoke('quick:ask',data),
   dismiss: () => ipcRenderer.send('quick:close'),

@@ -5,6 +5,7 @@ import { openDatabase } from './db/client.js';
 import { loadOrCreateApiToken } from './security/api-token.js';
 import { TaskService } from './tasks/task-service.js';
 import { OllamaProvider } from './providers/ollama-provider.js';
+import { Connection } from './providers/connection.js';
 import { ConversationService } from './conversations/conversation-service.js';
 import { AgentPlanner } from './agent/agent-planner.js';
 
@@ -22,7 +23,7 @@ function getCortexDataDirectory(): string {
 try {
   const { client, db } = await openDatabase(databasePath);
   const apiToken = await loadOrCreateApiToken(join(dataDirectory, 'desktop-api-token'));
-  const ollama = new OllamaProvider();
+  const ollama = new Connection(new OllamaProvider());
   const taskService = new TaskService(db);
   const conversationService = new ConversationService(db, ollama);
   const planner = new AgentPlanner(conversationService, ollama);

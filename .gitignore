@@ -9,6 +9,7 @@ coverage/
 *.sqlite3
 *.db
 release/
+.agents/skills/
 out/
 .DS_Store
 Thumbs.db

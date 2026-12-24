@@ -13,6 +13,7 @@ class WindowsInput {
         Console.OutputEncoding = new UTF8Encoding(false);
         if (args.Length != 1) return 2;
         try {
+            if (args[0] == "cat") return PaintCat.Run();
             if (args[0] == "dictate") {
                 using (var engine = new SpeechRecognitionEngine()) {
                     engine.LoadGrammar(new DictationGrammar());

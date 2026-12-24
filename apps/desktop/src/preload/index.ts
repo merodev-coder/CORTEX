@@ -2,6 +2,9 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('cortex', {
   trigger: () => ipcRenderer.invoke('activation:get'),
+  quickAsk: (data: unknown) => ipcRenderer.invoke('quick:ask',data),
+  dismiss: () => ipcRenderer.send('quick:close'),
+  configure: (config: unknown) => ipcRenderer.invoke('provider:configure', config),
   newTextFile: (id:string,path:string) => ipcRenderer.invoke('workspace:new-file',{id,path}),
   setTrigger: (value: string) => ipcRenderer.invoke('activation:set', value),
   onActivate: (callback: () => void) => {

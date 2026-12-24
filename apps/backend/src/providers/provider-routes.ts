@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import type { AIProvider } from './provider.js';
 import { ProviderResponseError, ProviderUnavailableError } from './provider.js';
 import { DEFAULT_LOCAL_MODEL } from '../conversations/conversation-service.js';
+import { Connection } from './connection.js';
 
 const runFile = promisify(execFile);
 
@@ -19,7 +20,18 @@ const chatBody = z.object({
 }).strict();
 
 export async function registerProviderRoutes(app: FastifyInstance, ollama: AIProvider): Promise<void> {
+  if (ollama instanceof Connection) {
+    app.post('/providers/connection', async (request, reply) => {
+      try { ollama.configure(request.body); }
+      catch { return reply.code(400).send({error:'invalid_endpoint'}); }
+      return { connection: ollama.info };
+    });
+  }
   app.get('/providers/ollama/status', async () => {
+    if (ollama instanceof Connection && ollama.info) {
+      const connection = ollama.info;
+      return { connection, running:true, installed:false, models:[connection.alias], defaultModel:connection.alias };
+    }
     const memoryGiB = Math.round(totalmem() / (1024 ** 3));
     const recommendedModel = memoryGiB >= 24 ? 'llama3.1:8b' : memoryGiB >= 10 ? 'llama3.2:3b' : 'llama3.2:1b';
     let installed = false;

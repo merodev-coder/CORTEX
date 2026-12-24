@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { GlassButton } from '@/components/liquid-glass/glass-button';
+import { GlassButton } from '../../../../visuals/controls/glass-button';
+import { GlassSelect } from '../../../../visuals/controls/glass-select';
+import { GlassInput } from '../../../../visuals/controls/glass-input';
 
 export function Activation() {
   const [current,setCurrent]=useState('');
@@ -19,17 +21,11 @@ export function Activation() {
   }
   return <div className="activation">
     <h1>Activation</h1>
-    <p>Bring CORTEX forward while the app is running. Use the microphone button to dictate a message.</p>
-    <label>Open CORTEX with
-      <select disabled={busy} value={custom?'custom':value} onChange={event=>{setValue(event.target.value);setMessage('')}}>
-        <option value="alt">Double-tap left Alt</option>
-        <option value="mouse4">Mouse side button 1</option>
-        <option value="mouse5">Mouse side button 2</option>
-        <option value="custom">Custom keyboard shortcut</option>
-        <option value="off">No shortcut</option>
-      </select>
-    </label>
-    {custom && <input aria-label="Record shortcut" readOnly disabled={busy} placeholder="Press a modifier and a letter or number" value={value==='custom'?'':value}
+    <p>While CORTEX is running, your shortcut opens a listening panel at the top of the screen. Local requests can run after one phrase. API requests wait for Send. Escape closes the panel.</p>
+    <div>
+      <GlassSelect label={<span className="text-white">Shortcut</span>} disabled={busy} value={custom?'custom':value} onValueChange={v=>{if(v)setValue(v);setMessage('')}} options={[{"value":"alt","label":"Double-tap left Alt"},{"value":"mouse4","label":"Mouse side button 1"},{"value":"mouse5","label":"Mouse side button 2"},{"value":"custom","label":"Custom keyboard shortcut"},{"value":"off","label":"No shortcut"}]}/>
+    </div>
+    {custom && <GlassInput aria-label="Record shortcut" readOnly disabled={busy} placeholder="Press a modifier and a letter or number" value={value==='custom'?'':value}
       onKeyDown={event=>{
         if(event.key==='Tab')return;
         event.preventDefault();

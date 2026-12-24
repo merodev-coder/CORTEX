@@ -1,4 +1,4 @@
-import { app, globalShortcut, ipcMain, type BrowserWindow } from 'electron';
+import { app, globalShortcut, ipcMain, BrowserWindow, screen } from 'electron';
 import { spawn, execFile, type ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
@@ -13,14 +13,30 @@ let watcher: ChildProcess | undefined;
 let recording: ChildProcess | undefined;
 let busy = false;
 
-export async function registerActivation(window: BrowserWindow) {
-  const wake = () => {
+export async function registerActivation(window: BrowserWindow, preload:string, html:string) {
+  let quick: BrowserWindow | undefined;
+  const wake = async () => {
     if (window.isDestroyed()) return;
-    if (window.isMinimized()) window.restore();
-    window.show();
-    window.focus();
-    window.webContents.send('activation:open');
+    if (quick && !quick.isDestroyed()) {quick.close(); return;}
+    const area=screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+    const width=Math.min(680,area.width-24);
+    const panel=quick=new BrowserWindow({
+      x:Math.round(area.x+(area.width-width)/2),y:area.y+12,width,height:342,
+      frame:false,transparent:true,show:false,alwaysOnTop:true,skipTaskbar:true,resizable:false,
+      webPreferences:{preload,contextIsolation:true,nodeIntegration:false,sandbox:true,webgl:false}
+    });
+    panel.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+    panel.webContents.on('will-navigate',event=>event.preventDefault());
+    panel.on('blur',()=>recording?.kill());
+    panel.once('closed',()=>{recording?.kill();quick=undefined;});
+    try {
+      if(!app.isPackaged && process.env.ELECTRON_RENDERER_URL) await panel.loadURL(process.env.ELECTRON_RENDERER_URL+'#quick');
+      else await panel.loadFile(html,{hash:'quick'});
+      if (!panel.isDestroyed()) {panel.show();panel.focus();}
+    } catch { if (!panel.isDestroyed()) panel.close(); }
   };
+  const dismiss=(event:Electron.IpcMainEvent)=>{if(event.sender===quick?.webContents)quick.close()};
+  ipcMain.on('quick:close',dismiss);
   const stop = () => {
     watcher?.kill();
     watcher = undefined;
@@ -67,7 +83,8 @@ export async function registerActivation(window: BrowserWindow) {
     finally {busy=false;}
   });
   ipcMain.handle('voice:start',event=>{
-    if (process.platform!=='win32' || recording || !window.isFocused() || event.sender!==window.webContents || event.senderFrame!==window.webContents.mainFrame) throw new Error('Voice unavailable');
+    const owner=BrowserWindow.fromWebContents(event.sender);
+    if (process.platform!=='win32' || recording || !owner?.isFocused() || (owner!==window && owner!==quick) || event.senderFrame!==owner.webContents.mainFrame) throw new Error('Voice unavailable');
     return new Promise<string>((resolve,reject)=>{
       recording=execFile(native,['dictate'],{windowsHide:true,timeout:30000,maxBuffer:64000,encoding:'utf8'},(error,result)=>{
         recording=undefined;
@@ -75,8 +92,8 @@ export async function registerActivation(window: BrowserWindow) {
         else resolve(result.trim().slice(0,16000));
       });
       if (recording.stderr) createInterface({input:recording.stderr}).on('line',line=>{
-        if (/^\d{1,3}$/.test(line) && !window.isDestroyed()) {
-          window.webContents.send('voice:level',Math.min(100,Number(line)));
+        if (/^\d{1,3}$/.test(line) && !owner.isDestroyed()) {
+          owner.webContents.send('voice:level',Math.min(100,Number(line)));
         }
       });
     });
@@ -84,6 +101,8 @@ export async function registerActivation(window: BrowserWindow) {
   ipcMain.handle('voice:stop',()=>{recording?.kill()});
   window.on('blur',()=>recording?.kill());
   window.once('closed',()=>{
+    ipcMain.removeListener('quick:close',dismiss);
+    quick?.close();
     stop();
     recording?.kill();
     for (const channel of ['activation:get','activation:set','voice:start','voice:stop']) ipcMain.removeHandler(channel);

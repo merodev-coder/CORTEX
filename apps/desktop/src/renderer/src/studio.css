@@ -1,0 +1,70 @@
+/* Silver, graphite and porcelain. Keep editor previews in their original colors. */
+:root{color-scheme:dark;--purple:#efefef;--gold:#e7e7e7;--ink:#161617;--lime:#fafafa}
+body{background:#101011;color:#f8f8f8;font-family:'Inter Variable',system-ui,sans-serif}
+.desktop-shell{background:radial-gradient(ellipse at 80% -30%,#5a5a5f,#242427 45%,#111113 85%);grid-template-columns:235px minmax(0,1fr);filter:grayscale(1)}
+.desktop-shell .sidebar{padding:24px 18px;background:#11111499;border-right:1px solid #ffffff14}
+.sidebar .brand{font-weight:720;font-size:20px;letter-spacing:-.04em;gap:10px}
+.sidebar .brand svg,.quick header svg:first-child{width:26px;height:26px;filter:grayscale(1)}
+.sidebar nav button{justify-content:flex-start;border-radius:14px;font-size:14px}
+.sidebar nav button span{width:auto;color:inherit;font-size:inherit}
+.sidebar nav button.active,.conversation-item.selected{background:#ffffff19;box-shadow:inset 0 1px #ffffff26}
+.sidebar nav button.new-chat{background:#fafafa;color:#131314;justify-content:center;margin-bottom:14px;border-radius:100px}
+.desktop-shell .dashboard{background:none;overflow:auto;height:100svh;min-width:0;padding-inline:clamp(18px,3vw,68px)}
+.windowbar{border-color:#ffffff18;font-size:13px}
+.dashboard .chat-header h1,.activation h1,.provider h1,.dashboard .tasks-header h1,.dashboard .files-header h1{font-weight:650;letter-spacing:-.045em;font-style:normal}
+.dashboard .chat-header h1{font-size:24px}
+.dashboard .eyebrow{font-size:11px;letter-spacing:.12em;color:#bdbdbf}
+.dashboard .setup-note{display:flex;align-items:center;gap:14px;padding:12px 16px;border-radius:18px;background:#ffffff08;border-color:#ffffff24;flex-wrap:wrap}
+.dashboard .setup-note span{font-size:14px;flex:1}
+.dashboard .setup-note button{min-width:110px}
+.desktop-shell .voice-stage{align-items:center;text-align:center;justify-content:center;padding:0;gap:8px}
+.voice-stage h2{font-size:clamp(38px,4.6vw,76px);font-style:normal;font-weight:620;letter-spacing:-.062em}
+.voice-stage p{max-width:90%;color:#d1d1d3}
+.voice-stage canvas{width:100%;right:0;opacity:.28;mask-image:radial-gradient(ellipse,#000 5%,transparent 75%)}
+.dashboard .composer-area{width:min(100%,910px);margin-inline:auto}
+.dashboard .composer,.dashboard .task-card,.dashboard .backend-card,.settings-view>section,.settings-view .activation{background:linear-gradient(125deg,#ffffff15,#ffffff07);border:1px solid #ffffff29;box-shadow:inset 0 1px #ffffff12,0 14px 36px #0002}
+.dashboard .composer{border-radius:24px;gap:10px}
+.composer textarea{background:transparent;color:white}
+.desktop-shell .accent,.desktop-shell .send-button{background:#fafafa;color:#161616;font-weight:650}
+.desktop-shell .microphone,.desktop-shell .window-actions button{color:#fff;background:#ffffff10}
+.desktop-shell button:focus-visible,.quick button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.settings-view{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(335px,100%),1fr));align-items:start;gap:18px;margin:40px auto;width:min(970px,100%)}
+.settings-view .activation,.provider{display:grid;gap:16px;min-width:0;margin:0;width:auto;padding:26px;border-radius:26px}
+.settings-view p{font-size:14px;line-height:1.55;margin:0;color:#d7d7da}
+.settings-view h1{font-size:25px}
+.settings-view input,.settings-view .activation input{margin:0;padding:0;border:0;background:transparent;color:white}
+.settings-view button{justify-self:start}
+.settings-view .activation label{margin:0}
+.settings-view [role=status]{overflow-wrap:anywhere}
+.desktop-shell .task-result{white-space:pre-wrap;overflow-wrap:anywhere}
+.floating,.floating #root{background:transparent!important;margin:0;min-height:0;overflow:hidden}
+.floating .quick{margin:6px auto;padding:18px 22px;width:calc(100% - 16px);border-radius:32px;background:linear-gradient(130deg,#353538fc,#111113fa);box-shadow:inset 0 1px #ffffff43,0 6px 14px #0003;border:1px solid #ffffff30;filter:grayscale(1);display:grid;gap:14px}
+.quick header,.quick form,.quick .dest,.levels{display:flex;align-items:center;gap:12px}
+.quick header strong,.quick form>:first-child{flex:1}
+.quick input{color:white}
+.quick .dest{justify-content:space-between;min-width:0}
+.quick output{max-height:104px;overflow:auto;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
+.levels{gap:4px;height:36px}
+.levels i{background:white;width:3px;border-radius:8px;transition:height 90ms}
+@media(max-width:1100px){.desktop-shell{grid-template-columns:194px minmax(0,1fr)}.desktop-shell .sidebar{padding:16px 12px}.dashboard .setup-note span{min-width:150px}}
+html:has(.floating){background:transparent}
+.desktop-shell{transition:grid-template-columns .26s cubic-bezier(.22,1,.36,1)}
+.desktop-shell.compact{grid-template-columns:80px minmax(0,1fr)}
+.desktop-shell .sidebar{min-width:0;overflow-x:hidden}
+.side-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+.side-head .brand{margin:0;font-size:21px;text-transform:none}
+.side-head .toggle,.compact .sidebar nav button{width:44px;min-width:44px;height:44px;padding:0;justify-content:center}
+.compact .sidebar{padding-inline:18px}
+.sidebar nav button svg{width:18px;height:18px;stroke-width:1.7}
+.sidebar nav button>span:last-child{display:inline-flex;align-items:center;gap:12px}
+.sidebar nav button:not(.active,.new-chat){background:transparent;box-shadow:none}
+.sidebar .conversation-list-head{font-size:13px;letter-spacing:0;text-transform:none}
+.sidebar .conversation-item button{font-size:13px}
+.quick header canvas.strings{height:60px;width:46%;flex:1.4}
+.quick form input,.settings-view input{color:#141414}
+.quick form input::placeholder,.settings-view input::placeholder{color:#363636}
+.provider [data-glass-host],.activation [data-glass-host]{max-width:100%}
+.desktop-shell .voice-stage canvas.strings{width:min(92%,730px);height:auto;inset:auto;mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);opacity:.86;position:relative;z-index:0}
+.desktop-shell .voice-stage h2{font-size:34px;letter-spacing:-.045em;font-weight:530}
+.desktop-shell .chat-header:has(.chat-model-actions:empty){display:none}
+@media(prefers-reduced-motion:reduce){.desktop-shell{transition:none}}

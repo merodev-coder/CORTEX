@@ -11,6 +11,9 @@ for (const firstLaunch of [true, false]) {
     page.on('pageerror', error => console.error(error.message));
     await page.waitForFunction(async () => window.cortex && (await window.cortex.backendHealth()).status === 'online',
       undefined, { timeout: 30000, polling: 500 });
+    const sidebar = (name) => page.getByRole('button', {name, exact:true});
+    if(firstLaunch) await sidebar('Collapse sidebar').click({timeout:10000});
+    await sidebar('Expand sidebar').click({timeout:10000});
     await page.getByRole('button', { name: /Tasks$/ }).click({ timeout: 10000 });
     if (firstLaunch) await page.evaluate(text => window.cortex.createTask(text), description);
     const found = await page.evaluate(async text => (await window.cortex.listTasks()).tasks.some(t => t.description === text), description);

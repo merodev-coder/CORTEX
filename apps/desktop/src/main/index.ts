@@ -1,4 +1,5 @@
 import { registerActivation } from './activation.js';
+import { registerActions } from './actions.js';
 import { app, BrowserWindow, dialog, ipcMain, session, shell, utilityProcess } from 'electron';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -106,6 +107,22 @@ function registerBackendHandlers(workspaces: WorkspaceFileService, inspections: 
     }
   });
   ipcMain.handle('provider:ollama-status', () => backendJson('/providers/ollama/status'));
+  ipcMain.handle('provider:configure', async (event, input: unknown) => {
+    if (event.senderFrame !== event.sender.mainFrame || !BrowserWindow.fromWebContents(event.sender)?.isFocused()) throw new Error('Focus CORTEX');
+    const config = z.object({url:z.string().url().max(2048),model:z.string().min(1).max(128),key:z.string().max(4096),consent:z.literal(true)}).strict().nullable().parse(input);
+    if (config) {
+      const endpoint = new URL(config.url);
+      if (endpoint.username || endpoint.password || endpoint.search || endpoint.hash ||
+          (endpoint.protocol !== 'https:' && !(endpoint.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(endpoint.hostname)))) throw new Error('Use HTTPS or loopback');
+      const choice = await dialog.showMessageBox({
+        type:'question', buttons:['Cancel','Connect'],defaultId:0,cancelId:0,
+        message:'Use ' + endpoint.origin + ' for AI?',
+        detail:'The endpoint receives your API key, prompts, chat context and any attached text. Provider charges may apply. The key is held in memory for this session.'
+      });
+      if (choice.response !== 1) return {cancelled:true};
+    }
+    return backendJson('/providers/connection',{method:'POST',redirect:'error',headers:{'content-type':'application/json'},body:JSON.stringify(config)});
+  });
   ipcMain.handle('conversation:list', () => backendJson('/conversations'));
   ipcMain.handle('task:list', () => backendJson('/tasks'));
   ipcMain.handle('task:create', (_event, input: unknown) => {
@@ -336,6 +353,8 @@ async function createWindow(): Promise<void> {
     backgroundColor: '#090c20',
     autoHideMenuBar: true,
     webPreferences: {
+      // Use the kit's CSS surface in desktop windows. WebGL startup can block input.
+      webgl: false,
       preload: join(import.meta.dirname, '../preload/index.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
@@ -343,7 +362,7 @@ async function createWindow(): Promise<void> {
     },
   });
 
-  await registerActivation(window);
+  await registerActivation(window, join(import.meta.dirname,'../preload/index.cjs'),join(import.meta.dirname,'../renderer/index.html'));
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event, url) => {
     if (!isAllowedRendererNavigation(url)) event.preventDefault();
@@ -407,6 +426,7 @@ else app.whenReady().then(async () => {
   await workspaces.initialize();
   const inspections = new WorkspaceInspectionService(join(app.getPath('userData'), 'workspace-grants.json.audit.jsonl'));
   registerBackendHandlers(workspaces, inspections);
+  registerActions(workspaces,backendJson);
   await createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) void createWindow();

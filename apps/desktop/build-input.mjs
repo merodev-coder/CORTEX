@@ -8,6 +8,7 @@ if (process.platform === 'win32') {
   const speech = join(framework,'assembly/GAC_MSIL/System.Speech/v4.0_4.0.0.0__31bf3856ad364e35/System.Speech.dll');
   mkdirSync('out/native',{recursive:true});
   execFileSync(join(framework,'Framework64/v4.0.30319/csc.exe'), [
-    '/nologo','/optimize+','/reference:'+speech,'/out:out/native/WindowsInput.exe','WindowsInput.cs'
+    '/nologo','/optimize+','/reference:'+speech,'/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll',
+    '/out:out/native/WindowsInput.exe','WindowsInput.cs','PaintCat.cs'
   ],{stdio:'inherit'});
 }

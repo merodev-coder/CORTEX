@@ -49,6 +49,10 @@ export class ConversationService {
   }
 
   async selectModel(id: string, model: string): Promise<Conversation> {
+    const current = (await this.get(id)).conversation.model;
+    if (current !== model && (current.startsWith('api:') || model.startsWith('api:'))) {
+      throw new ModelUnavailableError(model);
+    }
     await this.assertModelAvailable(model);
     const [conversation] = await this.db.update(conversations).set({ model, updatedAt: new Date() })
       .where(eq(conversations.id, id)).returning();

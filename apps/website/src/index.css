@@ -142,9 +142,8 @@ nav .sky-tabs :focus-visible{outline:2px solid var(--citron)}
 html.walking{scroll-snap-type:none;scroll-behavior:auto}
 .mail-target{position:fixed;transform:translate(-50%,-50%);z-index:3}
 .mail-target .mail-hit{position:relative;border:none;width:var(--mail-size);height:calc(var(--mail-size)*1.5);padding:0;background:transparent;box-shadow:none;backdrop-filter:none}
-.mail-hit span{color:#16183b;font:700 17px 'Pixelify Sans',monospace}
-.mail-hit>span:last-child{position:absolute;top:-26px;left:50%;margin-left:-12px;display:grid;width:24px;height:24px;place-items:center;border-radius:50%;background:#dcf64c;box-shadow:0 2px 0 #16183b}
-.mail-hit:hover,.mail-hit:focus-visible{outline:2px dashed #dcf64c;outline-offset:2px}
+.mail-hit:not(:focus-visible){opacity:0}
+.mail-hit:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .letter{background:#f6f3e9;color:#16183b;text-align:center;padding:24px}
 .letter small{font:600 21px 'Pixelify Sans',monospace}
 .letter h2{font-size:22px;line-height:1.2;margin:18px 0}
@@ -152,10 +151,8 @@ html.walking{scroll-snap-type:none;scroll-behavior:auto}
 .mail-pixel{width:144px;height:144px;display:block;background-position:66.666667% 100%}
 .letter p{margin:14px auto 0;font-weight:600}
 .mail-actions{display:flex;justify-content:center;gap:12px}
-@media(prefers-reduced-motion:no-preference){
- .mail-hit>span:last-child{animation:notify 1s steps(5) infinite alternate}
- @keyframes notify{to{transform:translateY(-5px)}}
-}
+.mail-actions .next-letter{color:#16183b;background:#e0e3f7;box-shadow:inset 0 0 0 1px #16183b35;font-weight:700}
+.mail-actions .next-letter:hover{background:#ccd1f5}
 @media(prefers-reduced-motion:no-preference){
  .letter[open] .mail-pixel{animation:cheer .65s steps(1,end) 2 forwards}
  @keyframes cheer{

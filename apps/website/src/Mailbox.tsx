@@ -13,8 +13,8 @@ export function Mailbox(){
   const [title,caption,line]=mail[index];
   return <>
     <div className="mail-target" hidden>
-      <GlassButton aria-label="Open Pixel’s mailbox" pull={false} className="mail-hit"
-        onClick={()=>dialog.current?.showModal()}><span aria-hidden="true">!</span></GlassButton>
+      <GlassButton aria-label="Open Pixel’s mailbox" pull={false} className="mail-hit rounded-md"
+        onClick={()=>dialog.current?.showModal()}><span aria-hidden="true"/></GlassButton>
     </div>
     <dialog className="letter" aria-label="Mail from Pixel" ref={dialog}
       onClose={()=>setIndex(n=>(n+1)%mail.length)}>
@@ -26,7 +26,7 @@ export function Mailbox(){
       </div>
       <p>{caption}</p>
       <div className="mail-actions">
-        <GlassButton onClick={()=>setIndex(n=>(n+1)%mail.length)}>Next letter</GlassButton>
+        <GlassButton material="tinted" className="next-letter" onClick={()=>setIndex(n=>(n+1)%mail.length)}>Next letter</GlassButton>
         <GlassButton material="tinted" className="bg-neutral-900 text-white" onClick={()=>dialog.current?.close()}>Close</GlassButton>
       </div>
     </dialog>

@@ -153,11 +153,22 @@ export function Landscape(){
             // The clickable target shares this canvas projection.
             mailbox.style.left=100*a/w+'%';
             mailbox.style.top=100*(top-11*unit)/h+'%';
-            mailbox.style.setProperty('--mail-size',Math.max(44,unit*14*innerWidth/w)+'px');
+            mailbox.style.setProperty('--mail-size',Math.max(44,unit*16*innerWidth/w)+'px');
             tile(-1,11,2,12,wood);
             tile(-5,16,10,6,ink);tile(-4,17,8,1,ink);
             tile(-4,15,5,4,'#63689c');tile(-3,14,3,1,gold);
-            tile(2,21,1,8,'#f6f3e9');tile(3,21,4,3,'#ff8664');
+            tile(2,21,1,8,'#f6f3e9');
+            // Anchor the hoist to the pole and let the free edge ripple.
+            const length=5*unit;
+            const phase=Math.floor(t*12)*.42;
+            for(let j=0;j<length;j++){
+              const u=j/(length-1);
+              const wave=reduce.matches?0:Math.round(1.25*unit*u*Math.sin(phase-u*4));
+              const flagY=top-21*unit+wave;
+              box(a+3*unit+j,flagY,1,3*unit,'#e93649');
+              box(a+3*unit+j,flagY,1,1,'#ff896a');
+              box(a+3*unit+j,flagY+3*unit-1,1,1,'#a91f3e');
+            }
           }else if(index===3){
             // A wooden trail junction.
             tile(-1,21,2,22,wood);

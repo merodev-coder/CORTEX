@@ -6,6 +6,6 @@ export function installerUrl(release: {
 }): string | null {
   if (!/^[\w.-]+$/.test(release.tag_name)) return null;
   const file = release.assets.find(asset => asset.state === 'uploaded' && asset.size > 0
-    && /^Backsol-Setup-[\d.]+-x64\.exe$/i.test(asset.name));
+    && /^Pixel-Setup-[\d.]+-x64\.exe$/i.test(asset.name));
   return file ? github + '/releases/download/' + release.tag_name + '/' + file.name : null;
 }

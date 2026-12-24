@@ -7,7 +7,7 @@ let pending: Promise<string | null> | undefined;
 
 async function lookup() {
   const response = await fetch('https://api.github.com/repos/' + repo + '/releases/latest', {
-    headers: { 'User-Agent': 'BacksolWebsite' }, signal: AbortSignal.timeout(5000), redirect: 'error'
+    headers: { 'User-Agent': 'PixelWebsite' }, signal: AbortSignal.timeout(5000), redirect: 'error'
   });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error('Release service unavailable');

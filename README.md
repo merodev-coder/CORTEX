@@ -1,10 +1,10 @@
-# Backsol
+# Pixel
 
 **A pixel companion for Windows**
 
-![Backsol website](apps/website/public/backsol.png)
+![Pixel website](apps/website/public/pixel.png)
 
-Backsol is a local-first AI desktop companion built to help people work with their own projects, files, and tools. It is designed around shortcut activation, voice interaction, and user-controlled permissions.
+Pixel is a local-first AI desktop companion built to help people work with their own projects, files, and tools. It is designed around shortcut activation, voice interaction, and user-controlled permissions.
 
 The project has two deliverables:
 
@@ -40,14 +40,14 @@ The website, desktop shell, and backend foundation are in place. The backend inc
 
 ### Website
 
-Use Node 22.18+ and run `npm run dev:website`. For production, run `npm run build:website` then `npm start -w @cortex/website` (loopback port 4173). The website server handles `GET /api/windows` independently of the desktop backend. On a download request it checks the latest public GitHub release for a Backsol Windows asset and caches the result for five minutes. Before a release exists, visitors get setup instructions. The listening animation is a visual demonstration with no microphone access. A low-resolution canvas animates the landscape behind the companion. Deploy under Privacy saves a verified offline copy of the website in this browser. Downloads still require a network connection. The site respects reduced motion and stops rendering while hidden.
+Use Node 22.18+ and run `npm run dev:website`. For production, run `npm run build:website` then `npm start -w @cortex/website` (loopback port 4173). The website server handles `GET /api/windows` independently of the desktop backend. On a download request it checks the latest public GitHub release for a Pixel Windows asset and caches the result for five minutes. Before a release exists, visitors get setup instructions. The listening animation is a visual demonstration with no microphone access. Scroll to follow Pixel from the first hill to the radio tower and the cabin. The camera pulls back during each jump. With reduced motion enabled, the landscape switches directly between stops. Deploy under Privacy saves a verified offline copy of the website in this browser. Downloads still require a network connection. The site respects reduced motion and stops rendering while hidden.
 
 For static hosting, run `npm ci` and `npm run build:website` from the repository root with Node 22.18+ and publish the contents of `apps/website/dist` at the domain root. The download dialog can look up the installer directly on GitHub when the local API route returns a 404 or HTML. Allow connections to https://api.github.com in the host's content security policy. For a Node host, use the same build and start with `npm start -w @cortex/website`. Set `HOST=0.0.0.0` and the assigned `PORT` for a container behind a public HTTPS proxy. Keep the desktop backend private.
 
 ### Local LLaMA chat
 
 1. Install Ollama from [ollama.com/download](https://ollama.com/download) and start it.
-2. In a terminal, run `ollama pull llama3.2:3b` (or another model supported by your hardware). Backsol never downloads a model automatically.
+2. In a terminal, run `ollama pull llama3.2:3b` (or another model supported by your hardware). Pixel never downloads a model automatically.
 3. Run `npm install`, then `npm run dev` from this repository.
 4. Choose **Chat**, select an installed model, and start a conversation. Conversations are stored in local SQLite and are restored when the app reopens.
 
@@ -55,7 +55,7 @@ The Ollama model status and streaming conversation flow are implemented. With Ol
 
 ### Windows desktop
 
-Click the pixel character to speak or drag it anywhere on the desktop. Hide it in Settings. With Backsol open or minimized, double-tap **Left Alt** to open the listening panel at the top of the active display. Press Escape to dismiss it. The sidebar toggle remembers your layout across restarts. Settings lets you switch to a mouse side button, a keyboard combination or no trigger. The Alt and mouse triggers still reach the foreground application. A registered keyboard shortcut can override an application shortcut.
+Click the pixel character to speak or drag it anywhere on the desktop. Hide it in Settings. With Pixel open or minimized, double-tap **Left Alt** to open the listening panel at the top of the active display. Press Escape to dismiss it. The sidebar toggle remembers your layout across restarts. Settings lets you switch to a mouse side button, a keyboard combination or no trigger. The Alt and mouse triggers still reach the foreground application. A registered keyboard shortcut can override an application shortcut.
 
 The shortcut panel listens for one phrase. Local mode can submit it automatically. With a connected API, review and send the transcript manually. Try “Open Paint and draw a cat” or type “Create a folder named Notes with ideas.txt and todo.md”. Choose a workspace granted in Files first for folder requests. Both actions require a separate confirmation. The cat is a fixed pointer drawing on a new canvas. Escape or a focus change interrupts it. The panel supports up to eight new TXT, MD, CSV or JSON files per new folder. It reports partial completion if a write fails.
 
@@ -67,21 +67,21 @@ Open Settings and enter the base URL of an OpenAI-compatible Chat Completions en
 
 Choose **Dictate** to capture one phrase using an installed Windows speech recognizer. Keep the window focused. Review the transcript and press **Send** when ready. Recognition requires a compatible Windows language pack and microphone access. Recording stops on cancellation, loss of focus or after 30 seconds.
 
-Run `Backsol-Setup-<version>-x64.exe` on Windows 10 or 11 x64. Setup installs for your account under `%LOCALAPPDATA%\Programs\Backsol`, creates a Start menu entry and offers a desktop shortcut. Close Backsol before upgrading. Installs over CORTEX retain the original installation directory, settings and database. Use Windows Settings → Apps to uninstall. Your local conversations, tasks and settings remain on disk. The development installer is unsigned.
+Run `Pixel-Setup-<version>-x64.exe` on Windows 10 or 11 x64. Setup installs for your account under `%LOCALAPPDATA%\Programs\Pixel`, creates a Start menu entry and offers a desktop shortcut. Close Pixel before upgrading. Upgrades from CORTEX or Backsol are designed to retain the original installation directory, settings and database. Use Windows Settings → Apps to uninstall. Your local conversations, tasks and settings remain on disk. The development installer is unsigned.
 
-To build from source on Windows x64, install Node 22.18+ and .NET Framework 4.8, then run `npm ci` and `npm run package:windows`. Each build writes the installer, its SHA-256 checksum and a portable ZIP to a new folder under `release/windows-*`. For portable use, extract the entire ZIP and run `Backsol.exe`. Each packaged launch uses its own loopback port and temporary authentication token. Ollama, models and Git are separate installations.
+To build from source on Windows x64, install Node 22.18+ and .NET Framework 4.8, then run `npm ci` and `npm run package:windows`. Each build writes the installer, its SHA-256 checksum and a portable ZIP to a new folder under `release/windows-*`. For portable use, extract the entire ZIP and run `Pixel.exe`. Each packaged launch uses its own loopback port and temporary authentication token. Ollama, models and Git are separate installations.
 
 ### Scoped local files
 
-Open **Files** in the desktop app and choose a folder to grant Backsol access. The file browser can list and search that folder, open and save text files up to 2 MiB, create files and folders, rename items, and delete files or folders after a native confirmation. Remove the grant at any time to revoke access. Symlinks and binary files are not opened. The model receives file text only when you explicitly attach the open file to a chat message.
+Open **Files** in the desktop app and choose a folder to grant Pixel access. The file browser can list and search that folder, open and save text files up to 2 MiB, create files and folders, rename items, and delete files or folders after a native confirmation. Remove the grant at any time to revoke access. Symlinks and binary files are not opened. The model receives file text only when you explicitly attach the open file to a chat message.
 
-From the file editor, **Ask Backsol** attaches the open text as reference context to your next chat message. One attachment of up to 12,000 characters is allowed per message. Attachment text is saved with the conversation and sent to the selected local Ollama model; it is not read from other files automatically.
+From the file editor, **Ask Pixel** attaches the open text as reference context to your next chat message. One attachment of up to 12,000 characters is allowed per message. Attachment text is saved with the conversation and sent to the selected local Ollama model; it is not read from other files automatically.
 
 ### Task planning and persistence
 
 In a conversation, choose **Plan steps** to ask its selected local Ollama model for a structured plan based on the latest user message and recent chat context. Cancel a plan or file draft while the local model is working. Edit a plan title and steps, reorder them, or add and remove steps before choosing **Track these steps** to save the ordered steps to the **Tasks** page. Saving creates local task records only; it does not execute commands or change files. Plans are limited to 12 steps and must pass schema validation before they appear, then length and step-count checks before saving.
 
-The **Agent** view can also draft one text file from your latest message. Review and edit its relative path and contents, choose a previously granted workspace, and select **Create file**. A native confirmation appears before the file is written. Backsol creates only a new file; it will not overwrite an existing item or run generated content. Agent also offers five read-only Git inspections: status, diff summary, staged and unstaged tracked-file diffs, and the latest five commits. Each run needs a native confirmation, uses fixed arguments without a shell, and has a 12-second timeout and bounded output. To give an inspection to the model, choose **Attach result to Chat** and then send the message yourself.
+The **Agent** view can also draft one text file from your latest message. Review and edit its relative path and contents, choose a previously granted workspace, and select **Create file**. A native confirmation appears before the file is written. Pixel creates only a new file; it will not overwrite an existing item or run generated content. Agent also offers five read-only Git inspections: status, diff summary, staged and unstaged tracked-file diffs, and the latest five commits. Each run needs a native confirmation, uses fixed arguments without a shell, and has a 12-second timeout and bounded output. To give an inspection to the model, choose **Attach result to Chat** and then send the message yourself.
 
 The **Tasks** page also lets you create and manually track tasks with state transitions, timestamps, optional completion results, and failure codes. Tasks created from a conversation link back to it. If the backend closes while a task is running, startup recovery marks it failed as interrupted rather than repeating an action automatically. Conversation streams are limited to one active generation per conversation.
 

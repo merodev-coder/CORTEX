@@ -17,7 +17,13 @@ Download the [Windows x64 preview](https://github.com/merodev-coder/PIXEL/releas
 
 After setup, local chat, task storage and workspace tools can run without Wi-Fi or an API key. The desktop backend listens only on this PC. The website is a separate download page and never needs access to desktop data.
 
-## Desktop setup for 0.3.0
+## Desktop setup for 0.3.2
+
+Voice input uses Windows speech recognition. Pixel sends text to the selected chat model after submission. Use **Finish dictation** in chat to keep the transcript, edit it and press Enter. Windows needs a speech language, a default microphone and microphone access for desktop apps.
+
+In chat or beside the character, try “Create a folder called Demo and create a file named notes.txt inside it”. Pixel uses the selected workspace or opens the folder picker. Simple commands create empty files locally. Source code and more complex requests may require a model and confirmation.
+
+If an earlier updater fails, close Pixel and run the current Windows installer over the existing installation. Starting with 0.3.2, downloads display progress and retry interrupted transfers. A slow transfer can continue while data arrives.
 
 1. Open Pixel and minimize the main window. Drag the character to reposition it. Click it or double-tap left Alt to listen. Edit the transcript beside Pixel, press Enter to send or Escape to cancel.
 2. In Settings, use a local Ollama model or enter an OpenAI-compatible base URL, model ID and optional API key. External chat sends your prompts and included context to that provider. Reconnect after restarting Pixel. The key stays in memory for the session.

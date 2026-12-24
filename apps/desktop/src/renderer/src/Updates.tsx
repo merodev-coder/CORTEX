@@ -7,6 +7,8 @@ export function Updates({settings,blocked}:{settings:boolean;blocked:boolean}){
   const [release,setRelease]=useState<ReleaseInfo>();
   const [phase,setPhase]=useState<'idle'|'checking'|'downloading'|'ready'>('idle');
   const [error,setError]=useState('');
+  const [percent,setPercent]=useState(0);
+  useEffect(()=>window.cortex.updateProgress(setPercent),[]);
   const locked=useRef(false);
   const unsafe=useRef(blocked);
   unsafe.current=blocked;
@@ -32,13 +34,16 @@ export function Updates({settings,blocked}:{settings:boolean;blocked:boolean}){
     try {
       if(!release?.installed){await window.cortex.update('releases');return}
       if(phase!=='ready'){
+        setPercent(0);
         setPhase('downloading');
         await window.cortex.update('download');
       }
       if(unsafe.current || !document.hasFocus()){setPhase('ready');return}
       await window.cortex.update('install');
-    } catch {
-      setError('Update failed');
+    } catch (error) {
+      const reason=String(error);
+      setError(reason.includes('ENOSPC')?'Free up disk space':/verification|changed/.test(reason)?'Verification failed':
+        /EACCES|EPERM/.test(reason)?'Windows blocked access':'Transfer or launch interrupted');
       setPhase('idle');
     } finally {locked.current=false}
   }
@@ -47,7 +52,7 @@ export function Updates({settings,blocked}:{settings:boolean;blocked:boolean}){
   const pending=!!release?.version;
   const wait=pending && release?.installed && blocked;
   return <div className="update-notice">
-    <span role="status">{error || (phase==='checking'?'Checking GitHub…':phase==='downloading'?'Verifying download…':
+    <span role="status">{error || (phase==='checking'?'Checking GitHub…':phase==='downloading'?(percent===100?'Verifying…':'Downloading '+percent+'%'):
       wait?'Finish work or save edits first':pending?'Update available · '+release.version:
       release?'Pixel '+release.current+' · Up to date':'Pixel updates')}</span>
     <GlassButton size="sm" className={pending?'accent':''} disabled={busy||wait}
@@ -55,5 +60,6 @@ export function Updates({settings,blocked}:{settings:boolean;blocked:boolean}){
       onClick={()=>void (pending?install():check())}>
       {!pending?'Check for updates':!release.installed?'View release':phase==='ready'?'Restart to update':phase==='downloading'?'Updating…':'Update now'}
     </GlassButton>
+    {error&&<GlassButton size="sm" onClick={()=>void window.cortex.update('releases')}>Open releases</GlassButton>}
   </div>;
 }

@@ -77,7 +77,7 @@ function Caption(){
       speech.current=window.cortex.dictate().then(words=>{
         if(!typed.current && !cancelled.current){
           edit(words);
-          report(words?'Enter to send · Esc to close':'No speech heard · Type or use Win + H');
+          report(words?'Review text · Enter to send':'No speech heard · Type or use Win + H');
         }
         return words;
       }).catch(error=>{
@@ -100,6 +100,7 @@ function Caption(){
         phrase=(await pending).trim();
       }
       if(!phrase||cancelled.current)return;
+      if(phrase.length>2000){report('Shorten your request to 2,000 characters.');return}
       report('Working…');
       const status=await window.cortex.ollamaStatus().catch(()=>null) as Status|null;
       if(cancelled.current)return;

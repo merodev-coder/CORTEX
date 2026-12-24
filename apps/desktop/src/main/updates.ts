@@ -1,11 +1,13 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { join, dirname } from 'node:path';
-import { mkdir, open, readdir, rm } from 'node:fs/promises';
+import { mkdir, readdir, rm } from 'node:fs/promises';
 import { selectUpdate, verifyUpdate } from './release.js';
 import publicKey from './update-key.json';
+
+import {downloadInstaller,digest} from './download.js';
 
 const repo='merodev-coder/PIXEL';
 const latest='https://api.github.com/repos/'+repo+'/releases/latest';
@@ -13,7 +15,7 @@ type Update = NonNullable<ReturnType<typeof selectUpdate>>;
 const assetUrl=(info:Update)=>'https://github.com/'+repo+'/releases/download/v'+info.version+'/'+info.name;
 
 async function receive(url:string, limit:number, consume:(bytes:Uint8Array)=>Promise<void>) {
-  const response=await fetch(url,{signal:AbortSignal.timeout(limit>1048576?300000:15000),
+  const response=await fetch(url,{signal:AbortSignal.timeout(20000),
     headers:{'User-Agent':'Pixel-Windows-Updater'}});
   if (!response.ok || !response.body || !response.url.startsWith('https://'))throw Error('Release unavailable');
   const reader=response.body.getReader();
@@ -63,36 +65,24 @@ export function registerUpdates(window:BrowserWindow) {
         const installed=(await readdir(installDir)).some(name=>/^unins\d+\.exe$/i.test(name));
         return {current,version:available?.version,installed};
       }
-      if(!available || !window.isFocused())throw Error('Focus Pixel first');
+      if(!window.isFocused())throw Error('Focus Pixel first');
       if(action==='releases')return shell.openExternal('https://github.com/'+repo+'/releases/latest');
+      if(!available)throw Error('Check for updates first');
       if(!(await readdir(installDir)).some(name=>/^unins\d+\.exe$/i.test(name)))throw Error('Portable copy');
       if(action==='download'){
         await cleanup;
         await mkdir(cache,{recursive:true});
         const update=available;
         const path=join(cache,'pixel-'+randomUUID()+'.exe');
-        const file=await open(path,'wx');
-        try {
-          const hash=createHash('sha256');
-          const size=await receive(assetUrl(update),update.size,async chunk=>{
-            hash.update(chunk);
-            await file.writeFile(chunk);
-          });
-          if(size!==update.size || hash.digest('hex')!==update.hash)throw Error('Installer verification failed');
-          staged=path;
-        } finally {
-          await file.close();
-          if(staged!==path)await rm(path,{force:true});
-        }
+        staged=undefined;
+        await downloadInstaller(assetUrl(update),path,update.size,update.hash,percent=>{
+          if(!window.isDestroyed())window.webContents.send('update:progress',percent);
+        });
+        staged=path;
         return;
       }
       if(action!=='install' || !staged)throw Error('No verified download');
-      const file=await open(staged,'r');
-      try {
-        const hash=createHash('sha256');
-        for await(const chunk of file.createReadStream({autoClose:false}))hash.update(chunk);
-        if(hash.digest('hex')!==available.hash)throw Error('Installer changed');
-      } finally {await file.close()}
+      if(await digest(staged)!==available.hash)throw Error('Installer changed');
       const installer=spawn(staged,['/SILENT','/NORESTART','/NOCLOSEAPPLICATIONS',
         '/DIR='+installDir,'/PIXELPID='+process.pid],{detached:true,stdio:'ignore',cwd:cache});
       await once(installer,'spawn');

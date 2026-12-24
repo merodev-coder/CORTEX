@@ -2,6 +2,11 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('cortex', {
   update: (action:string)=>ipcRenderer.invoke('pixel:update',action),
+  updateProgress:(callback:(percent:number)=>void)=>{
+    const listener=(_:unknown,percent:number)=>callback(percent);
+    ipcRenderer.on('update:progress',listener);
+    return ()=>ipcRenderer.removeListener('update:progress',listener);
+  },
   accessSettings: (input:unknown) => ipcRenderer.invoke('access:settings',input),
   friendVisible: (value?:boolean)=>ipcRenderer.invoke('friend:visible',value),
   gesture:(mode:string)=>ipcRenderer.send('friend:gesture',mode),

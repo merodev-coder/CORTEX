@@ -53,6 +53,10 @@ For static hosting, run `npm ci` and `npm run build:website` from the repository
 
 The Ollama model status and streaming conversation flow are implemented. With Ollama running and the default model installed, run `npm run build:backend` then `node apps/backend/live-llama.mjs` for a live chat, planning and drafting check using an in-memory database.
 
+### Cloudflare Workers Builds
+
+Connect the `pixel` Worker to `main` with the repository root (`/`) as the working directory. Use `npm run build:website` for the build, `npx wrangler deploy` for production and `npx wrangler versions upload` for preview versions. Leave the Worker name, compatibility date and asset path in the root `wrangler.jsonc`. Remove any old command-line overrides from the dashboard.
+
 ### Windows desktop
 
 Click the pixel character to speak or drag it anywhere on the desktop. Hide it in Settings. With Pixel open or minimized, double-tap **Left Alt** to open the listening panel at the top of the active display. Press Escape to dismiss it. The sidebar toggle remembers your layout across restarts. Settings lets you switch to a mouse side button, a keyboard combination or no trigger. The Alt and mouse triggers still reach the foreground application. A registered keyboard shortcut can override an application shortcut.

@@ -1,6 +1,6 @@
 # CORTEX
 
-**Your AI. Your Environment. Your Rules.**
+**Voice shortcuts for Windows**
 
 CORTEX is a local-first AI desktop companion built to help people work with their own projects, files, and tools. It is designed around shortcut activation, voice interaction, and user-controlled permissions.
 
@@ -38,7 +38,7 @@ The website, desktop shell, and backend foundation are in place. The backend inc
 
 ### Website
 
-Use Node 22.18+ and run `npm run dev:website`. For production, run `npm run build:website` then `npm start -w @cortex/website` (loopback port 4173). The website server handles `GET /api/windows` independently of the desktop backend. On a download request it checks the latest public GitHub release for a CORTEX Windows asset and caches the result for five minutes. Before a release exists, visitors get setup instructions. The listening animation is a visual demonstration with no microphone access. A single WebGL scene draws the fabric, waveform, keycaps and emblem. Without WebGL the site displays static artwork. The site respects reduced motion and stops rendering while hidden.
+Use Node 22.18+ and run `npm run dev:website`. For production, run `npm run build:website` then `npm start -w @cortex/website` (loopback port 4173). The website server handles `GET /api/windows` independently of the desktop backend. On a download request it checks the latest public GitHub release for a CORTEX Windows asset and caches the result for five minutes. Before a release exists, visitors get setup instructions. The listening animation is a visual demonstration with no microphone access. A single WebGL scene draws the studio backdrop, silver loop, keycaps and emblem. Deploy under Privacy saves a verified offline copy of the website in this browser. Downloads still require a network connection. Without WebGL the site displays static artwork. The site respects reduced motion and stops rendering while hidden.
 
 For static hosting, run `npm ci` and `npm run build:website` from the repository root with Node 22.18+ and publish the contents of `apps/website/dist` at the domain root. The download dialog can look up the installer directly on GitHub when the local API route returns a 404 or HTML. Allow connections to https://api.github.com in the host's content security policy. For a Node host, use the same build and start with `npm start -w @cortex/website`. Set `HOST=0.0.0.0` and the assigned `PORT` for a container behind a public HTTPS proxy. Keep the desktop backend private.
 
@@ -53,13 +53,21 @@ The Ollama model status and streaming conversation flow are implemented. With Ol
 
 ### Windows desktop
 
-With CORTEX open or minimized, double-tap **Left Alt** to focus chat. Settings lets you switch to a mouse side button, a keyboard combination or no trigger. The Alt and mouse triggers still reach the foreground application. A registered keyboard shortcut can override an application shortcut.
+With CORTEX open or minimized, double-tap **Left Alt** to open the listening panel at the top of the active display. Press Escape to dismiss it. The sidebar toggle remembers your layout across restarts. Settings lets you switch to a mouse side button, a keyboard combination or no trigger. The Alt and mouse triggers still reach the foreground application. A registered keyboard shortcut can override an application shortcut.
+
+The shortcut panel listens for one phrase. Local mode can submit it automatically. With a connected API, review and send the transcript manually. Try “Open Paint and draw a cat” or type “Create a folder named Notes with ideas.txt and todo.md”. Choose a workspace granted in Files first for folder requests. Both actions require a separate confirmation. The cat is a fixed pointer drawing on a new canvas. Escape or a focus change interrupts it. The panel supports up to eight new TXT, MD, CSV or JSON files per new folder. It reports partial completion if a write fails.
+
+### Use an API without Ollama
+
+Open Settings and enter the base URL of an OpenAI-compatible Chat Completions endpoint, its model ID and a key if required. Use HTTPS for remote services. HTTP works on loopback only. Select **Connect API** and review the destination. Start a new chat for the new provider. The connection lasts until you disconnect or quit. The provider receives submitted messages, relevant history and attached text and may charge for use. For offline chat, follow the Ollama setup above.
+
+### Dictation in chat
 
 Choose **Dictate** to capture one phrase using an installed Windows speech recognizer. Keep the window focused. Review the transcript and press **Send** when ready. Recognition requires a compatible Windows language pack and microphone access. Recording stops on cancellation, loss of focus or after 30 seconds.
 
 Run `CORTEX-Setup-<version>-x64.exe` on Windows 10 or 11 x64. Setup installs for your account under `%LOCALAPPDATA%\Programs\CORTEX`, creates a Start menu entry and offers a desktop shortcut. Close CORTEX before upgrading. Use Windows Settings → Apps to uninstall. Your local conversations, tasks and settings remain on disk. The development installer is unsigned.
 
-To build from source on Windows x64, install Node 22.18+ and .NET Framework 4.8, then run `npm ci` and `npm run package:windows`. Each build writes the installer, its SHA-256 checksum and a portable ZIP to a new folder under `release/windows-*`. For portable use, extract the entire ZIP and run `CORTEX.exe`. Both packages start the backend on loopback port 4317. Ollama, models and Git are separate installations.
+To build from source on Windows x64, install Node 22.18+ and .NET Framework 4.8, then run `npm ci` and `npm run package:windows`. Each build writes the installer, its SHA-256 checksum and a portable ZIP to a new folder under `release/windows-*`. For portable use, extract the entire ZIP and run `CORTEX.exe`. Each packaged launch uses its own loopback port and temporary authentication token. Ollama, models and Git are separate installations.
 
 ### Scoped local files
 

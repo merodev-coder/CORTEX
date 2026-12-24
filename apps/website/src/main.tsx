@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { GlassButton } from '@/components/liquid-glass/glass-button';
+import { GlassButton } from '../../visuals/controls/glass-button';
+import { GlassTabs } from '../../visuals/controls/glass-tabs';
+import { Offline } from './Offline';
 import { Mark } from '../../visuals/Signal';
 import '@fontsource-variable/inter';
-import '@fontsource-variable/inter/wght-italic.css';
 import { github, installerUrl } from './windows-release';
 import './index.css';
 
@@ -33,17 +34,17 @@ function Download() {
       if (!url) return setStatus('The Windows build hasn’t been published yet. You can run CORTEX from source in the meantime.');
       if (typeof url !== 'string' || !url.startsWith(github+'/releases/download/')) throw new Error();
       if (dialog.current?.open) {
-        setStatus('Windows x64 · Unsigned preview. Windows may block installation. Local chat requires Ollama and a model.');
+        setStatus('Windows x64 · Unsigned preview. Windows may block installation. Chat with an Ollama model or connect your own API.');
         setDownloadUrl(url);
       }
     } catch { setStatus('Couldn’t check for a Windows build. Check GitHub Releases directly.'); }
   }
   return <>
-    <button className="download" onClick={download}><svg viewBox="0 0 22 22" width="23" aria-hidden="true"><path fill="currentColor" d="M0 0h10v10H0zM12 0h10v10H12zM0 12h10v10H0zM12 12h10v10H12z"/></svg>Download for Windows</button>
+    <GlassButton size="md" material="tinted" className="download" onClick={download}><svg viewBox="0 0 22 22" width="23" aria-hidden="true"><path fill="currentColor" d="M0 0h10v10H0zM12 0h10v10H12zM0 12h10v10H0zM12 12h10v10H12z"/></svg>Download for Windows</GlassButton>
     <dialog ref={dialog} aria-label="Windows download"><h2>CORTEX for Windows</h2><p role="status">{status}</p>
-      {downloadUrl && <p><a className="download" href={downloadUrl}>Download installer ↓</a></p>}
+      {downloadUrl && <p><GlassButton asChild className="download"><a href={downloadUrl}>Download installer ↓</a></GlassButton></p>}
       <a href={github+'/releases'}>Releases ↗</a> · <a href={github+'#development'}>Setup guide ↗</a>
-      <GlassButton onClick={()=>dialog.current?.close()} material="tinted" className="bg-[#dcf64c] text-black">Close</GlassButton>
+      <GlassButton onClick={()=>dialog.current?.close()} material="tinted" className="bg-neutral-900 text-white">Close</GlassButton>
     </dialog>
   </>;
 }
@@ -82,13 +83,15 @@ function App() {
   }, []);
   return <main>
     <canvas ref={canvas} className="stage" aria-hidden="true" />
-    <header><a className="brand" href="#overview"><Mark/>CORTEX</a>
-      <nav>{sections.map((name,i)=><a key={name} aria-current={i===active?'location':undefined} href={'#'+name.toLowerCase()}>{name}</a>)}</nav>
-      <a className="git" href={github}>GitHub ↗</a>
+    <header><a className="brand" href="#overview"><Mark/>Cortex</a>
+      <nav><GlassTabs size="sm" aria-label="Sections" value={sections[active]}
+        options={sections.map(value=>({value,label:value}))}
+        onValueChange={value=>{location.hash=value.toLowerCase()}}/></nav>
+      <GlassButton asChild size="sm" className="git"><a href={github}>GitHub ↗</a></GlassButton>
     </header>
     <section id="overview">
-      <div className="copy"><h1>One shortcut.<br/>Your <em>AI.</em></h1>
-        <p>A private AI assistant that runs on your PC.</p><Download/>
+      <div className="copy"><h1>Your voice.<br/><em>Your desktop.</em></h1>
+        <p>Double-tap Alt to ask a question, create a folder or open Paint. All from a single floating panel.</p><Download/>
       </div>
       <div className="voice" aria-label="Voice animation preview">
         <div className="fallback filaments" />
@@ -98,12 +101,12 @@ function App() {
         </div>
       </div>
     </section>
-    <section id="shortcuts"><div className="copy"><h2>Tap twice.<br/><em>Ask away.</em></h2>
-      <p>Double-tap Left Alt to open CORTEX. Prefer another shortcut? Set a key combination or mouse button in Settings.</p>
+    <section id="shortcuts"><div className="copy"><h2>Two taps.<br/><em>One request.</em></h2>
+      <p>Press Left Alt twice and speak. Review the proposed action before anything changes. Choose a different shortcut in Settings.</p>
       <a href="#privacy">How privacy works ↓</a></div><div className="keys" aria-hidden="true"><div className="fallback"><kbd>Alt</kbd><kbd>Alt</kbd></div></div></section>
     <section id="privacy"><div className="copy"><h2>Your files.<br/><em>Your call.</em></h2>
-      <p>Chat with Ollama on your PC. Choose which folders CORTEX can access and review proposed files before they’re created.</p>
-      <a href={github+'/blob/main/SECURITY.md'}>Read the security model ↗</a></div>
+      <p>Run a model on your PC with Ollama or connect your own API. Only use folders you choose. An external provider receives your messages and attached text.</p>
+      <a href={github+'/blob/main/SECURITY.md'}>Read the security model ↗</a><Offline/></div>
       <div className="seal" aria-hidden="true"><div className="fallback"><Mark/></div></div></section>
     <footer><a href={'#'+sections[(active+1)%3].toLowerCase()} aria-label={active === 2 ? 'Back to overview' : 'Next section'}>
       0{active+1} / 03 <span><i ref={track}/></span>

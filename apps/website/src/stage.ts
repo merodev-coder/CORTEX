@@ -44,7 +44,7 @@ export function mountStage(canvas: HTMLCanvasElement) {
       return { x: box.left+box.width/2-width/2, y: box.top+scrollY+box.height/2, size: Math.min(box.width,box.height*1.32) };
     });
     const voice = anchors[0].getBoundingClientRect();
-    signal.scale.set(voice.width*1.36,Math.min(voice.height*1.08,voice.width*.88),1);
+    signal.scale.setScalar(Math.min(voice.width,voice.height*1.12));
     keys.scale.setScalar(centers[1].size / 5.55);
     logo.scale.setScalar(centers[2].size / 5.88);
     updateScroll();
@@ -70,6 +70,7 @@ export function mountStage(canvas: HTMLCanvasElement) {
       return offset;
     };
     const v = place(signal,0);
+    signal.rotation.set(-.28+tiltY*.21+v,.28+tiltX*.23,-.32+.14*Math.sin(time*.3));
     signal.material.uniforms.strength.value = Math.max(0,1-v*1.7);
     signal.visible = signal.visible && v<.59;
     const k = place(keys,1);

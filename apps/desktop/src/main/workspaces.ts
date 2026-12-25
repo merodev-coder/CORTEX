@@ -61,7 +61,8 @@ export class WorkspaceFileService {
   }
 
   private blocked(path: string, includeChildren = false) {
-    if (path.toLowerCase().split(sep).includes('.pixel-keys')) return true;
+    if (path.toLowerCase().split(sep).some(part =>
+      /^(?:\.pixel-keys|\.ssh|\.aws|\.gnupg|\.git|\.npmrc|\.netrc|\.git-credentials|\.env(?:\..*)?|id_rsa|id_ed25519|.+\.(?:pem|pfx|p12|key))$/.test(part))) return true;
     return [...this.privateRoots, ...this.excluded].some(root =>
       this.isContained(root, path) || (includeChildren && this.isContained(path, root)));
   }
@@ -102,7 +103,7 @@ export class WorkspaceFileService {
       if (typeof candidate.id !== 'string' || !/^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(candidate.id) || typeof candidate.root !== 'string') continue;
       try {
         const root = await realpath(candidate.root);
-        if (root === candidate.root && (await stat(root)).isDirectory()) this.grants.set(candidate.id, { id: candidate.id, root, name: basename(root) || root, quickCreate: candidate.quickCreate === true, ...(candidate.personal?{personal:true}:{}) });
+        if (!this.blocked(root) && root === candidate.root && (await stat(root)).isDirectory()) this.grants.set(candidate.id, { id: candidate.id, root, name: basename(root) || root, quickCreate: candidate.quickCreate === true, ...(candidate.personal===true?{personal:true}:{}) });
       } catch { /* A moved or removed grant is ignored. */ }
     }
     await this.persist();

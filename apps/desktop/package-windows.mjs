@@ -1,3 +1,4 @@
+import {stageSpeech} from './stage-speech.mjs';
 import { createHash } from 'node:crypto';
 import { Data, NtExecutable, NtExecutableResource, Resource } from 'resedit';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -36,15 +37,7 @@ mkdirSync(app,{recursive:true});
 const {version,main} = JSON.parse(readFileSync('package.json','utf8'));
 writeFileSync(join(app,'package.json'),JSON.stringify({name:developer?'Pixel Developer':'Pixel',version,main,type:'module'}));
 cpSync('out',join(app,'out'),{recursive:true});
-if(developer){
-  const speech=join(output,'speech');
-  const model='ggml-small.en-q5_1.bin';
-  const hash=createHash('sha256').update(readFileSync(join(speech,model))).digest('hex');
-  if(hash!=='bfdff4894dcb76bbf647d56263ea2a96645423f1669176f4844a1bf8e478ad30')throw Error('Unexpected Whisper model');
-  for(const file of [model,'whisper-cli.exe','whisper.dll','SDL2.dll','ggml.dll','ggml-base.dll','ggml-cpu.dll','model-license.txt','whisper-license.txt']){
-    cpSync(join(speech,file),join(app,'out/native/speech',file));
-  }
-}
+await stageSpeech(join(app,'out/native/speech'));
 for(const name of ['dist','drizzle','package.json']){
   cpSync('../backend/'+name,join(app,'backend',name),{recursive:true});
 }

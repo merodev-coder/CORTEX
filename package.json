@@ -2,6 +2,11 @@
   "name": "cortex",
   "version": "0.1.0",
   "private": true,
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "0.28.2"
+    }
+  },
   "description": "Local-first AI desktop companion",
   "workspaces": [
     "apps/backend",

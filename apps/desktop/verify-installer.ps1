@@ -21,6 +21,9 @@ try {
     if ($registration.InstallLocation.TrimEnd('\') -ne $target) { throw 'Incorrect install location' }
     foreach ($file in @(
         'Pixel.exe', 'resources\app\out\main\index.js',
+        'resources\app\out\native\speech\ggml-small.en-q5_1.bin',
+        'resources\app\out\native\speech\whisper-cli.exe',
+        'resources\app\out\native\editor-bridge\extension.cjs',
         'resources\app\out\renderer\index.html', 'resources\app\out\native\WindowsInput.exe',
         'resources\app\backend\dist\main.js', 'resources\app\backend\drizzle\meta\_journal.json',
         'resources\app\node_modules\@libsql\win32-x64-msvc\index.node'

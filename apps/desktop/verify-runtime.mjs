@@ -2,9 +2,16 @@ import assert from 'node:assert/strict';
 import { _electron } from 'playwright-core';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
 
 if (process.env.GITHUB_ACTIONS !== 'true') throw new Error('Run only on a disposable Windows runner');
+// A headless runner cannot answer a native first-launch prompt. Choose no access.
+const profile = join(process.env.APPDATA, 'CORTEX');
+mkdirSync(profile,{recursive:true});
+writeFileSync(join(profile,'workspace-grants.json'),JSON.stringify({
+  grants:[],protectedPaths:[],askedPersonal:true
+}),{flag:'wx'});
 const description = 'Runtime check ' + randomUUID();
 for (const firstLaunch of [true, false]) {
   if (!firstLaunch) {
@@ -46,7 +53,7 @@ for (const firstLaunch of [true, false]) {
     await sidebar('Protect files').waitFor({timeout:10000});
     await sidebar('Protect folders').waitFor({timeout:10000});
     await page.getByLabel('API key',{exact:true}).waitFor({timeout:10000});
-    assert.deepEqual(await page.evaluate(()=>window.cortex.accessSettings({type:'list'})),{grants:[],protectedPaths:[]});
+    assert.deepEqual(await page.evaluate(()=>window.cortex.accessSettings({type:'list'})),{grants:[],protectedPaths:[],developer:true});
     if(firstLaunch) await sidebar('Collapse sidebar').click({timeout:10000});
     await sidebar('Expand sidebar').waitFor({timeout:10000});
     if(!firstLaunch) await sidebar('Expand sidebar').click({timeout:10000});

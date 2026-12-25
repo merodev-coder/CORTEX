@@ -14,7 +14,7 @@ export async function personalAccess(win:BrowserWindow,files:WorkspaceFileServic
     }catch{/* Ignore unavailable Windows libraries. */}
   }
   const selected=[...roots].filter(path=>![...roots].some(other=>other!==path&&inside(other,path)));
-  const result=await dialog.showMessageBox(win,{type:'question',title:'Pixel Developer · File access',
+  const result=await dialog.showMessageBox(win,{type:'question',title:'Pixel · File access',
     message:'Allow Pixel to work in your personal folders?',
     detail:'Pixel can browse and edit files here and create folders and code from your requests without more prompts. Explicit edits can replace file contents. Generated code is never run automatically. Protect paths or turn off access in Settings.\n\n'+selected.join('\n'),
     buttons:['Choose folders myself','Allow personal folders'],cancelId:0,defaultId:0});

@@ -364,7 +364,7 @@ async function createWindow(workspaces: WorkspaceFileService): Promise<void> {
     },
   });
 
-  if(developerBuild&&!workspaces.askedPersonal)await personalAccess(window,workspaces);
+  if(app.isPackaged&&!workspaces.askedPersonal)await personalAccess(window,workspaces);
   ipcMain.handle('access:settings', async (event, input: unknown) => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) throw new Error('Open Settings');
     const action = z.discriminatedUnion('type', [
@@ -374,7 +374,7 @@ async function createWindow(workspaces: WorkspaceFileService): Promise<void> {
       z.object({type:z.literal('restore'),path:z.string()}),
       z.object({type:z.literal('quick'),id:z.string().uuid(),enabled:z.boolean()})
     ]).parse(input);
-    if(action.type==='personal'&&developerBuild){
+    if(action.type==='personal'&&app.isPackaged){
       if(action.enabled)await personalAccess(window,workspaces);
       else await workspaces.setPersonal([]);
     } else if (action.type === 'file' || action.type === 'folder') {
@@ -391,10 +391,12 @@ async function createWindow(workspaces: WorkspaceFileService): Promise<void> {
       const root = await workspaces.resolveGrantedRoot(action.id);
       if (!action.enabled || (await dialog.showMessageBox(window, {
         buttons:['Cancel','Allow creation'],cancelId:0,defaultId:0,message:'Allow quick creation in this folder?',
-        detail:root+'\nPixel may create new folders with up to eight text files from voice or typed requests, including AI suggestions, without asking again. Existing files cannot be overwritten.'
+        detail:root+(workspaces.listWorkspaces().find(g=>g.id===action.id)?.personal
+          ?'\nVoice and typed requests can create files, rename items and replace existing contents without further confirmation.'
+          :'\nPixel may create new folders with up to eight text files from voice or typed requests, including AI suggestions, without asking again. Edits still require approval.')
       })).response === 1) await workspaces.setQuickCreate(action.id,action.enabled);
     }
-    return {grants:workspaces.listWorkspaces(), protectedPaths:workspaces.protections(),developer:developerBuild};
+    return {grants:workspaces.listWorkspaces(), protectedPaths:workspaces.protections(),developer:app.isPackaged};
   });
   window.once('closed',()=>ipcMain.removeHandler('access:settings'));
   registerUpdates(window);
@@ -473,6 +475,8 @@ else app.whenReady().then(async () => {
       }
     });
   }
+  session.defaultSession.setPermissionRequestHandler((_contents,_permission,respond)=>respond(false));
+  session.defaultSession.setPermissionCheckHandler(()=>false);
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     callback({
       responseHeaders: {
@@ -483,7 +487,7 @@ else app.whenReady().then(async () => {
   });
   const workspaces = new WorkspaceFileService(join(app.getPath('userData'), 'workspace-grants.json'),
     [app.getPath('userData'),getPixelDataDirectory(),...(app.isPackaged?[join(process.execPath,'..')]:[]),
-      ...(developerBuild?['AppData','.ssh','.aws','.gnupg','.codex'].map(name=>join(app.getPath('home'),name)):[])]);
+      ...['AppData','.ssh','.aws','.gnupg','.codex','.vscode','.azure','.kube','.docker'].map(name=>join(app.getPath('home'),name))]);
   try { await workspaces.initialize(); }
   catch {
     dialog.showErrorBox('Pixel cannot load file permissions','Check the permissions file in '+app.getPath('userData')+'. Pixel stopped to keep protected files inaccessible.');

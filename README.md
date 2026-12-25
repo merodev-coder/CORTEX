@@ -140,7 +140,20 @@ The companion remembers the most recently created folder during the session. Typ
 
 - “Edit that file and add a greeting function” targets the most recent single file. Name a file such as “Edit script.js in the hi folder and add error handling” to select it directly.
 - “Change apples to oranges in notes.txt” replaces a single exact match locally. “Append tomorrow at noon to notes.txt” adds a line. Both support undo.
-- “Open Brave browser and search up YouTube” opens YouTube in Brave. “Open Brave and search YouTube for Node.js tutorials” opens the search results.
+
+- “Rename that file to groceries” keeps the file extension. “Rename that folder to Weekend” updates the working location for follow-up edits. Existing destinations are protected.
+
+#### Windows tools in the developer build
+
+These commands run locally without a chat model. Try “Open Notepad” or “Open Visual Studio Code” using a registered Windows app name. Pixel also recognizes “Prave” as Brave in launch requests.
+
+Try “Open Chrome”, “Search YouTube for Node.js tutorials in Edge” or “Open Brave and go to github.com”. Named browser commands check standard Windows installation paths. Web searches send the query to Brave Search for Brave, Bing for Edge, and Google for Chrome and Firefox. YouTube searches go to YouTube. “Open YouTube” uses your default browser.
+
+With one visible window for the target process, try “List buttons in Calculator” and then “Press Seven in Calculator” if Seven appears in the list. Pixel asks for confirmation before invoking a button. This requires Windows UI Automation support and a unique match. Custom controls may be unavailable.
+
+“Open Paint” launches Paint. “Draw a cat” and “Draw a face” use a fresh canvas and preset mouse strokes after confirmation. Pixel checks the canvas locally. Press Escape to interrupt drawing.
+
+After building the Windows helper, run `node apps/desktop/verify-controls.mjs` on an interactive Windows desktop to check button discovery, rejection and invocation in a temporary test app.
 
 #### Try a project offline
 

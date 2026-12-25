@@ -9,6 +9,7 @@ if (process.platform === 'win32') {
   mkdirSync('out/native',{recursive:true});
   execFileSync(join(framework,'Framework64/v4.0.30319/csc.exe'), [
     '/nologo','/optimize+','/reference:'+speech,'/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll',
-    '/out:out/native/WindowsInput.exe','WindowsInput.cs','PaintCat.cs','Microphone.cs'
+    ...['UIAutomationClient','UIAutomationTypes','WindowsBase'].map(name=>'/reference:'+join(framework,'Framework64/v4.0.30319/WPF',name+'.dll')),
+    '/reference:Microsoft.CSharp.dll','/out:out/native/WindowsInput.exe','WindowsInput.cs','PaintCat.cs','Microphone.cs','WindowsApps.cs','WindowControls.cs'
   ],{stdio:'inherit'});
 }

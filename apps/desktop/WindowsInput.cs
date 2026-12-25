@@ -9,12 +9,15 @@ class WindowsInput {
     [DllImport("user32.dll")]
     static extern short GetAsyncKeyState(int key);
 
+    [STAThread]
     static int Main(string[] args) {
         Console.OutputEncoding = new UTF8Encoding(false);
         if (args.Length != 1) return 2;
         try {
             if (args[0] == "capture") return Microphone.Capture();
-            if (args[0] == "cat") return PaintCat.Run();
+            if (args[0] == "buttons" || args[0] == "press") return WindowControls.Run(args[0]=="press");
+            if (args[0] == "apps" || args[0] == "launch") return WindowsApps.Run(args[0]=="launch");
+            if (args[0] == "cat" || args[0] == "face") return PaintCat.Run(args[0]=="face");
             if (args[0] == "dictate") {
                 var installed = SpeechRecognitionEngine.InstalledRecognizers();
                 if (installed.Count == 0) return 3;

@@ -92,9 +92,10 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
     voiceSessions.set(friend,new AbortController());
     anchor=friend.getBounds();
     const area=screen.getDisplayMatching(anchor).workArea;
-    const width=Math.min(368,area.width);
+    const width=Math.min(424,area.width);
+    const overhead=Math.min(360,Math.max(0,anchor.y-area.y));
     const x=clamp(anchor.x+46-Math.round(width/2),area.x,area.x+area.width-width);
-    friend.setBounds({x,y:anchor.y-200,width,height:312});
+    friend.setBounds({x,y:anchor.y-overhead,width,height:112+overhead});
     friend.show();
     friend.focus();
     friend.webContents.send('friend:session',String(anchor.x-x));

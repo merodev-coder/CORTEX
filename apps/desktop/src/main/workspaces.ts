@@ -265,6 +265,14 @@ export class WorkspaceFileService {
     await mkdir(path);
   }
 
+  async itemKind(id:string,requestedPath:string){
+    const path=await this.resolvePath(id,requestedPath);
+    const info=await stat(path);
+    if(info.isDirectory())return 'folder';
+    if(info.isFile())return 'file';
+    throw new Error('Unsupported item');
+  }
+
   async move(id: string, source: string, destination: string): Promise<void> {
     const from = await this.resolvePath(id, source);
     if (from === this.getGrant(id).root) throw new Error('The workspace root cannot be moved');
@@ -274,6 +282,11 @@ export class WorkspaceFileService {
     this.check(from, true);
     this.check(to, true);
     await rename(from, to);
+    const previous=this.previous;
+    if(previous?.id===id){
+      const old=resolve(this.getGrant(id).root,previous.path);
+      if(this.isContained(from,old))previous.path=relative(this.getGrant(id).root,resolve(to,relative(from,old)));
+    }
   }
 
   async delete(id: string, requestedPath: string): Promise<void> {

@@ -1,3 +1,4 @@
+import {desktopCommand,spokenCommand} from './desktop-command.js';
 import {editRequest,editTarget} from './edit-request.js';
 import {projectPlan} from './project-request.js';
 import {folderPlan,isFolderRequest} from './folder-request.js';
@@ -7,22 +8,34 @@ function normalize(text:string){
     .replace(/^(?:(?:hey )?pixel[, ]+)?(?:(?:can|could|would|will) you |i (?:want|need) you to )?(?:please )?/i,'');
 }
 
+const searchEngines={
+  Brave:'https://search.brave.com/search?q=',
+  Chrome:'https://www.google.com/search?q=',
+  Edge:'https://www.bing.com/search?q=',
+  Firefox:'https://www.google.com/search?q='
+};
+
 export function browserCommand(text:string){
-  const phrase=normalize(text).replace(/^(?:okay|yeah|now)[, ]+/i,'')
-    .replace(/\bbrave(?: browser)?[,.;]? (?:and )?(?:then )?search up\b/i,'Brave and search for')
-    .replace(/\bsearch (?:up|for) (?:on )?you\s?tube for /i,'search YouTube for ');
-  const brave=/^(?:launch|open|start) (?:the )?brave(?: browser)?(?:[,.]? (?:and (?:then )?)?(.+))?$/i.exec(phrase);
-  const task=brave?brave[1]?.replace(/^use (?:its|the) search bar to /i,''):phrase;
-  if(!task&&brave)return {brave:true,url:''};
-  if(!task)return;
-  const query=/^(?:search (?:on )?you\s?tube for|look up) (.+?) on you\s?tube$/i.exec(task)
-    ?? /^search (?:on )?you\s?tube for (.+)$/i.exec(task)
-    ?? /^search (?:for )?(.+) on you\s?tube$/i.exec(task);
-  if(query)return {brave:!!brave,url:'https://www.youtube.com/results?search_query='+encodeURIComponent(query[1])};
-  if(/^(?:(?:go to|navigate to|open|visit|look up|search(?: for)?) )?you\s?tube(?:\.com)?$/i.test(task))
-    return {brave:!!brave,url:'https://www.youtube.com/'};
-  const search=brave && /^(?:search(?: for)?|look up) (.+)$/i.exec(task);
-  if(search)return {brave:true,url:'https://search.brave.com/search?q='+encodeURIComponent(search[1])};
+  const phrase=spokenCommand(text);
+  const prefix=/^(?:launch|open|start) (?:up )?(?:the )?(brave|(?:google )?chrome|(?:microsoft )?edge|(?:mozilla )?firefox)(?: browser| app)?(?:[,.]? (?:and )?(?:then )?(.+))?$/i.exec(phrase);
+  const suffix=/^((?:open|visit|search|look up|go to) .+?) (?:in|using|on|with) (?:the )?(brave|(?:google )?chrome|(?:microsoft )?edge|(?:mozilla )?firefox)(?: browser)?$/i.exec(phrase);
+  const name=prefix?.[1]??suffix?.[2];
+  const browser=(Object.keys(searchEngines) as (keyof typeof searchEngines)[]).find(key=>name?.toLowerCase().endsWith(key.toLowerCase()));
+  if(prefix&&!prefix[2])return {browser,url:''};
+  const task=(prefix?.[2]??suffix?.[1]??phrase)
+    .replace(/^use (?:its|the) (?:address|search) bar to /i,'')
+    .replace(/^search (?:up|for) (?:on )?you\s?tube for /i,'search YouTube for ')
+    .replace(/^search up /i,'search for ');
+  const query=/^search (?:on )?you\s?tube for (.+)$/i.exec(task)
+    ?? /^(?:look up|search(?: for)?) (.+?) on you\s?tube$/i.exec(task);
+  if(query)return {browser,url:'https://www.youtube.com/results?search_query='+encodeURIComponent(query[1])};
+  if(/^(?:(?:go to|go on|navigate to|open|pull up|visit|look up|search(?: for)?) )?(?:the )?you\s?tube(?:\.com)?$/i.test(task))
+    return {browser,url:'https://www.youtube.com/'};
+  if(!browser)return;
+  const site=/^(?:visit|go to|navigate to|open) (?:https:\/\/)?((?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,63})\/?$/i.exec(task);
+  if(site)return {browser,url:'https://'+site[1].toLowerCase()+'/'};
+  const search=/^(?:search(?: for)?|look up) (.+)$/i.exec(task);
+  if(search)return {browser,url:searchEngines[browser]+encodeURIComponent(search[1])};
 }
 
 export function location(text:string){
@@ -108,12 +121,13 @@ export function existingEdit(text:string){
 }
 
 export function actionRequest(text:string){
-  return !!(existingEdit(text)||projectPlan(folderPhrase(text))||followUp(text)||literalRequest(text)||browserCommand(text)||fileCommand(text)||isFolderRequest(folderPhrase(text))||
+  return !!(desktopCommand(text)||existingEdit(text)||projectPlan(folderPhrase(text))||followUp(text)||literalRequest(text)||browserCommand(text)||fileCommand(text)||isFolderRequest(folderPhrase(text))||
     /^(?:open|launch|start) (?:microsoft |ms )?paint\b/i.test(normalize(text)));
 }
 
 // Local actions shouldn't wait for a sleeping Ollama server or a cloud connection.
 export function needsChatModel(text:string){
+  if(desktopCommand(text))return false;
   const edit=existingEdit(text);
   if(edit)return edit.operation.kind==='generate';
   if(followUp(text)||literalRequest(text)||browserCommand(text))return false;

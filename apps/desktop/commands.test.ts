@@ -1,3 +1,5 @@
+import {desktopCommand,appMatches} from './src/desktop-command.js';
+import {renameItem} from './src/main/rename.js';
 import {projectPlan} from './src/project-request.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -150,7 +152,7 @@ test('offline templates and named file lists do not need a model',()=>{
 
 test('spoken browser and current-file commands route locally',()=>{
   for(const command of ['Open Brave browser and search up YouTube.','Yeah, open Brave browser and search up YouTube','Open Brave, then search up You Tube']){
-    assert.deepEqual(browserCommand(command),{brave:true,url:'https://www.youtube.com/'});
+    assert.deepEqual(browserCommand(command),{browser:'Brave',url:'https://www.youtube.com/'});
     assert.equal(needsChatModel(command),false);
   }
   assert.equal(browserCommand('Open Brave browser and search up YouTube for CSS grid')?.url,'https://www.youtube.com/results?search_query=CSS%20grid');
@@ -187,4 +189,62 @@ test('literal changes, generated changes and undo operate on the checked content
   await files.undoLastEdit(confirm,yes);
   assert.equal(await readFile(path,'utf8'),'// demo\nconst x = 1;\n');
   assert.match(await swap(' ','-'),/More than one/);
+});
+
+test('route misheard Brave, registered apps and Paint without a model',()=>{
+  assert.deepEqual(desktopCommand('List buttons in Calculator'),{kind:'buttons',app:'Calculator'});
+  assert.deepEqual(desktopCommand('Press the Seven button in Calculator'),{kind:'press',app:'Calculator',label:'Seven'});
+  for(const text of ['Open Prave and search up YouTube','Open the Prave browser and search You Tube','Hey Pixel, open Brave, and then look up YouTube.']){
+    assert.deepEqual(browserCommand(text),{browser:'Brave',url:'https://www.youtube.com/'});
+    assert.equal(needsChatModel(text),false);
+  }
+  assert.deepEqual(desktopCommand('Open the Paint app'),{kind:'paint'});
+  assert.deepEqual(desktopCommand('Draw a face'),{kind:'sketch',shape:'face'});
+  assert.deepEqual(desktopCommand('Open Paint and draw a cat face'),{kind:'sketch',shape:'cat'});
+  assert.equal(desktopCommand('How do I open Notepad?'),undefined);
+  assert.equal(desktopCommand('Start a Python project called Nova'),undefined);
+  assert.deepEqual(appMatches('VS Code',['Word','Visual Studio Code']),['Visual Studio Code']);
+  assert.deepEqual(appMatches('Word & calc',['Word','Calculator']),[]);
+  assert.deepEqual(appMatches('note',['Notepad']),[]);
+  assert.equal(needsChatModel('Open Calculator'),false);
+});
+
+test('rename preserves extensions, follow-up and undo, rejects collisions and protection bypasses',async t=>{
+  const dir=await mkdtemp(resolve('.pixel-rename-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const files=new WorkspaceFileService(join(dir,'grants.json'));
+  await files.initialize();
+  const root=join(dir,'Desktop');
+  await mkdir(root);
+  await files.setPersonal([root]);
+  const grant=files.listWorkspaces()[0],id=grant.id;
+  await files.createFolder(id,'hi');
+  const path=join('hi','draft.txt');
+  await files.createFile(id,path,'Hello');
+  const context={last:{id,base:'',name:'hi'},lastFile:{id,path}};
+  const yes=()=>true,confirm=async()=>assert.fail('No confirmation expected');
+  const rename=(text:string)=>renameItem(files,text,context,{grant,base:''},false,confirm,yes);
+  await appendLine(files,grant,path,'World',confirm,yes);
+  assert.match(await rename('rename the file draft dot txt to notes'),/^Renamed/);
+  assert.match(await rename('rename that folder to Work'),/^Renamed/);
+  assert.equal(context.lastFile.path,join('Work','notes.txt'));
+  assert.match(await files.undoLastEdit(confirm,yes),/^Restored/);
+  assert.equal(await readFile(join(root,'Work','notes.txt'),'utf8'),'Hello');
+  await files.createFile(id,'Work/exists.txt','keep');
+  assert.match(await rename('rename notes.txt to exists.txt'),/taken/);
+  assert.match(await rename('rename notes.txt to unsafe.exe'),/extension/);
+  assert.match(await rename('rename that file to ../outside'),/Try/);
+  await files.protect([join(root,'Work','notes.txt')]);
+  await assert.rejects(rename('rename that folder to Other'),/Protected/);
+});
+
+test('route browser names, queries and destinations independently',()=>{
+  for(const [browser,name,host] of [['Chrome','Google Chrome','www.google.com'],['Edge','Microsoft Edge','www.bing.com'],['Firefox','Mozilla Firefox','www.google.com'],['Brave','Brave','search.brave.com']]){
+    assert.deepEqual(browserCommand('Open '+browser),{browser,url:''});
+    assert.deepEqual(browserCommand('Please launch '+name+' browser and search up jazz & blues'),{browser,url:'https://'+host+'/search?q=jazz%20%26%20blues'});
+    assert.deepEqual(browserCommand('Open YouTube in '+browser),{browser,url:'https://www.youtube.com/'});
+    assert.deepEqual(browserCommand('Go to github.com using '+browser),{browser,url:'https://github.com/'});
+    assert.equal(browserCommand('Open '+browser+' and go to file:///secret'),undefined);
+    assert.equal(needsChatModel('Search YouTube for cats in '+browser),false);
+  }
 });

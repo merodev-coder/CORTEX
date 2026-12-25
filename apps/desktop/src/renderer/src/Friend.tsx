@@ -131,7 +131,7 @@ function Caption(){
       const reply=await window.cortex.quickAsk({text:phrase,workspace:folder,model});
       answer(reply);
       report('');
-      if(!actionRequest(phrase)||/^(?:Created|Updated|Showing|Restored|Opened|Paint launch|Drawing)\b/.test(reply))edit('');
+      if(!actionRequest(phrase)||/^(?:Created|Updated|Renamed|Showing|Restored|Opened|Launch requested|Paint launch|Drawing|Cat strokes|Face strokes|Buttons|Pressed)\b/.test(reply))edit('');
       requestAnimationFrame(()=>input.current?.querySelector('textarea')?.focus());
     }catch{report('Check the model and folder, then retry.')}
     finally{sending.current=false;setWaiting(false)}
@@ -139,7 +139,7 @@ function Caption(){
   return <form className="caption" ref={input} onSubmit={e=>{e.preventDefault();void send()}}>
     <div className="caption-line">
       <span className="caption-signal" aria-hidden="true"><i/><i/><i/><i/><i/></span>
-      <output role="status">{note||result}</output>
+      <output key={note||result} role="status" tabIndex={result&&!note?0:-1}>{note||result}</output>
       {note==='Listening…'&&<VoiceStrings live level={level}/>}
       {!waiting&&!capturing&&!text&&<GlassButton size="sm" type="button" className="listen-again" pull={false}
         onClick={()=>start()} aria-label="Listen again" title="Listen again">

@@ -35,6 +35,22 @@ static class PaintCat {
         Stroke(180,192,193,202,202,201,209,195);
         for(int i=-1;i<=1;i++){Stroke(116,186+i*8,35,186+i*23);Stroke(244,186+i*8,325,186+i*23);}
     }
+    static void Arc(int x,int y,int radius,int from,int to){
+        var points=new List<Point>();
+        for(int i=from;i<=to;i+=6){
+            double angle=i*Math.PI/180;
+            points.Add(new Point(x+(int)Math.Round(radius*Math.Cos(angle)),y+(int)Math.Round(radius*Math.Sin(angle))));
+        }
+        lines.Add(points.ToArray());
+    }
+    static void Face(){
+        Arc(180,150,120,0,360);
+        Arc(137,132,16,192,348);
+        Arc(223,132,16,192,348);
+        Arc(180,151,64,24,156);
+        Stroke(110,158,124,158);
+        Stroke(236,158,250,158);
+    }
     static bool Mark(Color c) {return c.R==117 && c.G==38 && c.B==209;}
     // Locate two exact registration marks in our own new document. Never click guessed coordinates.
     static Point Origin(IntPtr hwnd){
@@ -55,10 +71,10 @@ static class PaintCat {
         return GetForegroundWindow()==window && GetAncestor(WindowFromPoint(point),2)==window && GetAsyncKeyState(27)>=0;
     }
     static void Button(uint flag){mouse_event(flag,0,0,0,UIntPtr.Zero);}
-    public static int Run(){
+    public static int Run(bool face){
         SetProcessDPIAware();
-        Sketch();
-        string id="Cortex-"+Guid.NewGuid().ToString("N").Substring(0,10);
+        if(face)Face();else Sketch();
+        string id="Pixel-"+Guid.NewGuid().ToString("N").Substring(0,10);
         string path=Path.Combine(Path.GetTempPath(),id+".png");
         using(var canvas=new Bitmap(370,310)){
             using(var g=Graphics.FromImage(canvas)){
@@ -94,7 +110,7 @@ static class PaintCat {
                     }
                 }finally{if(down)Button(4);}
             }
-            Console.Write("Cat strokes sent to Paint. Review and save the drawing.");return 0;
+            Console.Write((face?"Face":"Cat")+" strokes sent to Paint. Review and save the drawing.");return 0;
         }
         Console.Write("Could not verify the new Paint canvas at 100% zoom. No drawing attempted.");return 0;
     }

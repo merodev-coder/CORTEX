@@ -1,3 +1,6 @@
+import {desktopCommand} from '../desktop-command.js';
+import {launchApp} from './windows-apps.js';
+import {renameItem} from './rename.js';
 import {sessionSignal} from './activation.js';
 import {projectPlan} from '../project-request.js';
 import {browserCommand,existingEdit,followUp,literalRequest,fileCommand,folderPhrase,location} from '../commands.js';
@@ -8,8 +11,6 @@ import {folderPlan,isFolderRequest} from '../folder-request.js';
 import { app, shell, BrowserWindow, dialog, ipcMain } from 'electron';
 import { z } from 'zod';
 import { join,basename,dirname } from 'node:path';
-import { execFile, spawn } from 'node:child_process';
-import { promisify } from 'node:util';
 import type { WorkspaceFileService } from './workspaces.js';
 
 const segment = z.string().trim().regex(/^[\p{L}\p{N} _-][\p{L}\p{N} ._-]{0,78}$/u)
@@ -18,17 +19,9 @@ const sourceFile = /\.(html|css|js|ts|jsx|tsx|py)$/i;
 const file = z.object({name:segment.refine(s=>sourceFile.test(s)||/\.(txt|md|csv|json)$/i.test(s)),content:z.string().max(5000).refine(s=>!s.includes('\0'))}).strict();
 const proposal = z.discriminatedUnion('action',[
   z.object({action:z.literal('folder'),name:segment,files:z.array(file).max(8)}).strict(),
-  z.object({action:z.literal('paint'),cat:z.boolean()}).strict(),
   z.object({action:z.literal('reply'),text:z.string().min(1).max(12000)}).strict()
 ]);
 const input = z.object({text:z.string().trim().min(1).max(16000), workspace:z.string().uuid().nullable(),model:z.string().max(200)}).strict();
-
-function localIntent(text:string) {
-  const phrase = text.replace(/[.!?]+$/,'').trim();
-  if (/^(?:please )?(?:open|launch|start) (?:microsoft |ms )?paint(?: app)?(?: and draw (?:a )?cat)?$/i.test(phrase))
-    return {action:'paint',cat:/cat$/i.test(phrase)};
-  return folderPlan(text);
-}
 
 export function registerActions(workspaces:WorkspaceFileService, request:(path:string,init:RequestInit,timeout:number)=>Promise<unknown>){
   let busy=false;
@@ -49,6 +42,21 @@ export function registerActions(workspaces:WorkspaceFileService, request:(path:s
       const review=async(message:string)=>(await dialog.showMessageBox(win,{
         buttons:['Cancel','Continue'],defaultId:0,cancelId:0,message
       })).response===1;
+      const desktop=desktopCommand(text);
+      if(desktop?.kind==='rename'){
+        const {place,phrase}=location(desktop.line);
+        const target=await destination(grants,place,workspace);
+        if(place&&!target)return 'Allow this folder in Files first.';
+        const context={last,lastFile};
+        const result=await renameItem(workspaces,phrase,context,target,!!place,review,active);
+        last=context.last;
+        lastFile=context.lastFile;
+        return result;
+      }
+      if(desktop){
+        try{return await launchApp(desktop,review,active)}
+        catch{return 'Windows could not complete the action. Check the app name and installation.'}
+      }
       const follow=followUp(text);
       if(follow?.kind==='undo')return await workspaces.undoLastEdit(path=>review('Restore the previous contents of '+path+'?'),active);
       if(follow){
@@ -124,12 +132,12 @@ export function registerActions(workspaces:WorkspaceFileService, request:(path:s
         if(/^(Created|Updated) /.test(result))lastFile={id:dest.grant.id,path};
         return result;
       }
-      let candidate:unknown=project??localIntent(phrase);
+      let candidate:unknown=project??folderPlan(phrase);
       const direct=!!candidate;
       if (!candidate) {
         if (!model) return 'Connect AI in Settings or try “Open Paint” or “Create a folder named Notes with ideas.txt”.';
         // Ordinary transcripts work with chat-only providers, including those without JSON mode.
-        if(!isFolderRequest(phrase) && !/\bpaint\b/i.test(text)){
+        if(!isFolderRequest(phrase)){
           const messages=[
             {role:'system',content:'Answer the user in plain text. No tools ran. Never claim to have changed their device.'},
             {role:'user',content:text}
@@ -139,7 +147,7 @@ export function registerActions(workspaces:WorkspaceFileService, request:(path:s
           return z.object({content:z.string().min(1)}).parse(response).content;
         }
         const body={model,messages:[
-          {role:'system',content:'Reply with one JSON object. For ordinary chat use {"action":"reply","text":"your answer"}. Only on explicit request to create a new folder use {"action":"folder","name":"folder name","files":[{"name":"notes.txt","content":"text"}]} with 0 to 8 simple names ending txt, md, csv, json, html, css, js, ts, jsx, tsx or py. For opening Windows Paint use {"action":"paint","cat":false}, true only to draw a cat. No other tools. Never claim an operation succeeded. Source files require approval and will not be executed.'},
+          {role:'system',content:'Reply with one JSON object. For ordinary chat use {"action":"reply","text":"your answer"}. Only on explicit request to create a new folder use {"action":"folder","name":"folder name","files":[{"name":"notes.txt","content":"text"}]} with 0 to 8 simple names ending txt, md, csv, json, html, css, js, ts, jsx, tsx or py. No other tools. Never claim an operation succeeded. Source files require approval and will not be executed.'},
           {role:'user',content:text}
         ]};
         const res=z.object({content:z.string().max(52000)}).parse(await request('/providers/ollama/chat',{signal,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)},95000));
@@ -154,18 +162,6 @@ export function registerActions(workspaces:WorkspaceFileService, request:(path:s
       if(isFolderRequest(phrase) && plan.action!=='folder')return 'No files created. Try “Create a folder called Notes with ideas.txt”.';
       if(plan.action==='reply') return plan.text;
       if(!active()) return 'Cancelled when Pixel lost focus.';
-      if(plan.action==='paint'){
-        const confirm=await dialog.showMessageBox(win,{type:'question',buttons:['Cancel','Open Paint'],defaultId:0,cancelId:0,
-          message:plan.cat?'Trace a cat in a new Paint document?':'Open Microsoft Paint?',
-          detail:plan.cat?'This moves your pointer inside a new Paint canvas. Press Escape or switch windows to stop. Save the drawing yourself.':'Launch Microsoft Paint on this PC.'});
-        if(confirm.response!==1) return 'Cancelled.';
-        if(!plan.cat){
-          await new Promise<void>((resolve,reject)=>spawn(join(process.env.SystemRoot!,'System32','mspaint.exe'),[],{stdio:'ignore'}).once('spawn',resolve).once('error',reject));
-          return 'Paint launch requested.';
-        }
-        const {stdout}=await promisify(execFile)(join(import.meta.dirname,'../native/WindowsInput.exe'),['cat'],{windowsHide:true,timeout:30000});
-        return stdout.trim() || 'Drawing stopped.';
-      }
       let grant=target?.grant;
       const base=target?.base??'';
       if(!grant){

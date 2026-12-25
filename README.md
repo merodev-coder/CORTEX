@@ -155,6 +155,14 @@ With one visible window for the target process, try “List buttons in Calculato
 
 After building the Windows helper, run `node apps/desktop/verify-controls.mjs` on an interactive Windows desktop to check button discovery, rejection and invocation in a temporary test app.
 
+#### Continue a task across commands
+
+- Say “Open Brave”, then “Search up YouTube.com”. Pixel remembers the last successfully launched browser for the session. Name another browser to switch. Bare web searches default to Brave Search in the system browser. Search terms go to the search service.
+- Say “Create a JavaScript folder”, “Create a JavaScript file in that folder”, then “Open that file in VS Code and add 100 lines of code”. Generating code requires a connected model. Pixel checks the requested line increase before saving. If the model misses the count, the original stays in place. “Open that folder in VS Code” opens the project itself.
+- To work with a file you opened yourself, say “Connect VS Code” once. Approve installation of Pixel Editor Link in your standard Windows VS Code extensions directory, then fully restart VS Code. Save and focus a local file inside an allowed folder. Say “Hey Pixel, improve this code” and check the path in the confirmation.
+
+The optional extension records the active local path, document version, focus time and unsaved status under `%LOCALAPPDATA%\PixelEditorLink`. It removes its record on normal shutdown. It does not read your clipboard. Disable or uninstall Pixel Editor Link in VS Code to stop sharing metadata. An external model receives the saved file contents only after session approval. Pixel checks the active tab again before writing. Use “Undo my last edit” to restore the previous contents.
+
 #### Try a project offline
 
 1. Say “Create a Node.js project named Orbit on my Desktop.” Pixel writes a starter, test, package manifest and README. “Make a Python project named Orbit” creates a Python starter with a test and README instead. Pixel does not execute either project.

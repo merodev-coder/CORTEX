@@ -15,7 +15,7 @@ export async function openBrowser(command:NonNullable<ReturnType<typeof browserC
   const {browser,url}=command;
   if(!browser){
     await shell.openExternal(url);
-    return 'Opened YouTube in your default browser.';
+    return 'Opened '+new URL(url).hostname+' in your default browser.';
   }
   const path=[process.env.ProgramFiles,process.env['ProgramFiles(x86)'],process.env.LOCALAPPDATA]
     .filter((root):root is string=>!!root)

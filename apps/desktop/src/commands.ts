@@ -1,3 +1,4 @@
+import {editorCommand} from './editor-command.js';
 import {desktopCommand,spokenCommand} from './desktop-command.js';
 import {editRequest,editTarget} from './edit-request.js';
 import {projectPlan} from './project-request.js';
@@ -15,12 +16,13 @@ const searchEngines={
   Firefox:'https://www.google.com/search?q='
 };
 
-export function browserCommand(text:string){
+export type BrowserName=keyof typeof searchEngines;
+export function browserCommand(text:string,previous?:BrowserName){
   const phrase=spokenCommand(text);
   const prefix=/^(?:launch|open|start) (?:up )?(?:the )?(brave|(?:google )?chrome|(?:microsoft )?edge|(?:mozilla )?firefox)(?: browser| app)?(?:[,.]? (?:and )?(?:then )?(.+))?$/i.exec(phrase);
   const suffix=/^((?:open|visit|search|look up|go to) .+?) (?:in|using|on|with) (?:the )?(brave|(?:google )?chrome|(?:microsoft )?edge|(?:mozilla )?firefox)(?: browser)?$/i.exec(phrase);
   const name=prefix?.[1]??suffix?.[2];
-  const browser=(Object.keys(searchEngines) as (keyof typeof searchEngines)[]).find(key=>name?.toLowerCase().endsWith(key.toLowerCase()));
+  const browser=(Object.keys(searchEngines) as (keyof typeof searchEngines)[]).find(key=>name?.toLowerCase().endsWith(key.toLowerCase()))??previous;
   if(prefix&&!prefix[2])return {browser,url:''};
   const task=(prefix?.[2]??suffix?.[1]??phrase)
     .replace(/^use (?:its|the) (?:address|search) bar to /i,'')
@@ -31,11 +33,12 @@ export function browserCommand(text:string){
   if(query)return {browser,url:'https://www.youtube.com/results?search_query='+encodeURIComponent(query[1])};
   if(/^(?:(?:go to|go on|navigate to|open|pull up|visit|look up|search(?: for)?) )?(?:the )?you\s?tube(?:\.com)?$/i.test(task))
     return {browser,url:'https://www.youtube.com/'};
-  if(!browser)return;
-  const site=/^(?:visit|go to|navigate to|open) (?:https:\/\/)?((?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,63})\/?$/i.exec(task);
-  if(site)return {browser,url:'https://'+site[1].toLowerCase()+'/'};
+  const site=/^(?:visit|go to|navigate to|open|search for|look up) (?:https:\/\/)?((?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,63})\/?$/i.exec(task);
+  if(site&&!/\.(?:jsx?|tsx?|py|css|json|txt|md|csv|exe|bat|html)$/i.test(site[1]))
+    return {browser,url:'https://'+site[1].toLowerCase()+'/'};
+  if(!name&&/^search (?:for )?(?:my |the )?(?:files?|folders?|desktop|documents|downloads)\b/i.test(task))return;
   const search=/^(?:search(?: for)?|look up) (.+)$/i.exec(task);
-  if(search)return {browser,url:searchEngines[browser]+encodeURIComponent(search[1])};
+  if(search)return {browser,url:searchEngines[browser??'Brave']+encodeURIComponent(search[1])};
 }
 
 export function location(text:string){
@@ -54,7 +57,7 @@ const formats: [RegExp,string][]=[
 ];
 
 export function fileCommand(text:string){
-  if(projectPlan(folderPhrase(text)))return;
+  if(projectPlan(folderPhrase(text))||folderPlan(folderPhrase(text)))return;
   const phrase=normalize(location(text).phrase)
     .replace(/^(?:okay[, ]+|now[, ]+|then |and )+/i,'')
     .replace(/\binside (?:of )?it\b/ig,'in it')
@@ -121,12 +124,14 @@ export function existingEdit(text:string){
 }
 
 export function actionRequest(text:string){
-  return !!(desktopCommand(text)||existingEdit(text)||projectPlan(folderPhrase(text))||followUp(text)||literalRequest(text)||browserCommand(text)||fileCommand(text)||isFolderRequest(folderPhrase(text))||
+  return !!(editorCommand(text)||desktopCommand(text)||existingEdit(text)||projectPlan(folderPhrase(text))||followUp(text)||literalRequest(text)||browserCommand(text)||fileCommand(text)||isFolderRequest(folderPhrase(text))||
     /^(?:open|launch|start) (?:microsoft |ms )?paint\b/i.test(normalize(text)));
 }
 
 // Local actions shouldn't wait for a sleeping Ollama server or a cloud connection.
 export function needsChatModel(text:string){
+  const editor=editorCommand(text);
+  if(editor)return !!editor.edit;
   if(desktopCommand(text))return false;
   const edit=existingEdit(text);
   if(edit)return edit.operation.kind==='generate';

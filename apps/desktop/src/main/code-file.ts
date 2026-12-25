@@ -30,7 +30,8 @@ export function starter(text:string,cmd:Command){
 }
 
 export async function saveRequest(files:WorkspaceFileService,grant:WorkspaceGrant,path:string,cmd:Command,
-  generate:(original?:string)=>Promise<string>,confirm:()=>Promise<boolean>,active:()=>boolean,fallback='',literal?:string){
+  generate:(original?:string)=>Promise<string>,confirm:()=>Promise<boolean>,active:()=>boolean,fallback='',literal?:string,
+  editorReady?:()=>Promise<boolean>,additionalLines?:number){
   let before:Buffer|undefined;
   try{
     if(cmd.edit)before=await files.fileSnapshot(grant.id,path);
@@ -48,6 +49,11 @@ export async function saveRequest(files:WorkspaceFileService,grant:WorkspaceGran
       // Existing files must never be replaced with an unfenced chat response.
       if(before&&!/^[ \t]*\x60{3}/m.test(reply))return 'The AI did not return a complete fenced file. Original unchanged.';
       content=generatedText(reply,cmd.name);
+      if(before&&additionalLines){
+        const lines=(value:string)=>value.trimEnd()?value.trimEnd().split(/\r?\n/).length:0;
+        const added=lines(content)-lines(before.toString('utf8'));
+        if(added!==additionalLines)return 'Expected '+additionalLines+' more lines. The model returned a change of '+added+' lines. Original unchanged.';
+      }
     }
     catch(error){if(String(error).includes('Sharing cancelled'))return 'Cancelled. No file shared or changed.';if(!fallback)return 'AI connection failed. Check the provider and model. No file written.'}
     if(!content.trim()&&fallback){content=fallback;local=true}
@@ -58,6 +64,8 @@ export async function saveRequest(files:WorkspaceFileService,grant:WorkspaceGran
   if(!(grant.personal&&grant.quickCreate)&&!await confirm())return 'Cancelled.';
   if(!active())return 'Cancelled when Pixel lost focus.';
   if(before){
+    if(editorReady&&!await editorReady())return 'Editor changed. Save and retry. Nothing overwritten.';
+    if(!active())return 'Cancelled.';
     const replacement=Buffer.from(content);
     if(!await files.replaceChecked(grant.id,path,before,replacement))return 'File changed. Nothing overwritten.';
   }else await files.createFile(grant.id,path,content);

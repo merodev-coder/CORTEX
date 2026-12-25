@@ -1,4 +1,6 @@
 import {desktopCommand,appMatches} from './src/desktop-command.js';
+import {editorCommand} from './src/editor-command.js';
+import {resolveEditor,editorUnchanged} from './src/main/editor.js';
 import {renameItem} from './src/main/rename.js';
 import {projectPlan} from './src/project-request.js';
 import test from 'node:test';
@@ -9,6 +11,67 @@ import {existingEdit,needsChatModel,literalRequest,followUp,browserCommand,fileC
 import {folderPlan} from './src/folder-request.js';
 import {WorkspaceFileService} from './src/main/workspaces.js';
 import {replaceText,appendLine,saveRequest,generatedText,starter} from './src/main/code-file.js';
+
+test('browser follow-ups inherit a successful launch and allow an explicit override',()=>{
+  const brave=browserCommand('open Brave')?.browser;
+  assert.deepEqual(browserCommand('Search up YouTube.com.',brave),{browser:'Brave',url:'https://www.youtube.com/'});
+  assert.equal(browserCommand('Search up TypeScript',brave)?.url,'https://search.brave.com/search?q=TypeScript');
+  assert.equal(browserCommand('go to github.com in Chrome',brave)?.browser,'Chrome');
+  assert.equal(browserCommand('open app.js',brave),undefined);
+  assert.equal(browserCommand('search my files',brave),undefined);
+  assert.equal(needsChatModel('Search up YouTube.com'),false);
+});
+
+test('editor commands route before app launch and request AI only for code generation',()=>{
+  assert.equal(folderPlan('Create a JavaScript folder')?.name,'JavaScript');
+  assert.equal(fileCommand('Create a JavaScript folder'),undefined);
+  assert.equal(editorCommand('Open that folder in Visual Studio Code')?.kind,'folder');
+  assert.equal(editorCommand('Open that file in VS Code and edit it and add 100 lines of code')?.edit,'edit it and add 100 lines of code');
+  assert.equal(editorCommand('Open VS Code and open app dot js')?.name,'app.js');
+  assert.equal(editorCommand('Hey Pixel, improve this code.')?.kind,'current');
+  assert.equal(editorCommand('How can I open this file in VS Code?'),undefined);
+  assert.equal(needsChatModel('Open that folder in VS Code'),false);
+  assert.equal(needsChatModel('Open that file in VS Code and edit it'),true);
+});
+
+test('saved active tab stays in scope and a switch or wrong line count cancels the edit',async t=>{
+  const dir=await mkdtemp(resolve('.pixel-editor-'));
+  const old=process.env.LOCALAPPDATA;
+  t.after(async()=>{
+    if(old===undefined)delete process.env.LOCALAPPDATA;
+    else process.env.LOCALAPPDATA=old;
+    await rm(dir,{recursive:true,force:true});
+  });
+  process.env.LOCALAPPDATA=dir;
+  const store=new WorkspaceFileService(join(dir,'grants.json'));
+  await store.initialize();
+  const root=join(dir,'code');
+  await mkdir(root);
+  await store.setPersonal([root]);
+  const grants=store.listWorkspaces(),grant=grants[0];
+  const file=join(root,'app.js');
+  await writeFile(file,'original');
+  await mkdir(join(dir,'PixelEditorLink'));
+  const publish=(path:string,dirty=false)=>writeFile(join(dir,'PixelEditorLink',process.pid+'.json'),
+    JSON.stringify({path,dirty,version:1,focused:1}));
+  const resolveTab=()=>resolveEditor(store,editorCommand('Improve this code')!,grants,undefined,{},null);
+  await publish(join(dir,'outside.js'));
+  assert.match(String(await resolveTab()),/Allow/);
+  await publish(file,true);
+  assert.match(String(await resolveTab()),/Save/);
+  await publish(file);
+  const item=await resolveTab();
+  assert.ok(typeof item!=='string');
+  assert.equal(item.path,'app.js');
+  const save=(lines?:number)=>saveRequest(store,grant,'app.js',{name:'app.js',edit:true,content:true},
+    async()=>'\x60\x60\x60js\noriginal\nupdated\n\x60\x60\x60',async()=>true,()=>true,'',undefined,()=>editorUnchanged(item),lines);
+  assert.match(await save(100),/Original unchanged/);
+  await publish(join(root,'other.js'));
+  assert.match(await save(),/Editor changed/);
+  assert.equal(await readFile(file,'utf8'),'original');
+  await publish(file);
+  assert.match(await save(1),/^Updated/);
+});
 
 test('route direct requests and preserve chat questions',()=>{
   const folder='Create a folder in the desktop with the name hi.';

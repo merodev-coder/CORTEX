@@ -1,0 +1,11 @@
+{
+  "name": "pixel-editor",
+  "displayName": "Pixel Editor Link",
+  "publisher": "pixel-local",
+  "description": "Share the active local file path and saved status with Pixel on this PC.",
+  "version": "0.1.0",
+  "engines": {"vscode": "^1.85.0"},
+  "extensionKind": ["ui"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./extension.cjs"
+}

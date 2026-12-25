@@ -8,45 +8,18 @@ import { Buddy } from './Buddy';
 import { Landscape } from './Landscape';
 import '@fontsource/pixelify-sans/latin-600.css';
 import '@fontsource-variable/inter';
-import { github, installerUrl } from './windows-release';
+import { github } from './windows-release';
 import './index.css';
 
 const sections = ['Overview','Shortcuts','Files','Tasks','Models','Privacy'];
 
 function Download() {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [status, setStatus] = useState('');
-  const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
-  async function download() {
-    setDownloadUrl(null);
-    dialog.current?.showModal();
-    setStatus('Looking for the latest Windows release…');
-    try {
-      const response = await fetch('/api/windows', { signal: AbortSignal.timeout(7000) });
-      let url: string | null;
-      if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
-        ({ url } = await response.json());
-      } else {
-        // Static hosts may return a 404 or serve index.html for the API path.
-        const latest = await fetch('https://api.github.com/repos/merodev-coder/PIXEL/releases/latest', {
-          signal: AbortSignal.timeout(7000), redirect: 'error'
-        });
-        if (!latest.ok && latest.status !== 404) throw new Error();
-        url = latest.ok ? installerUrl(await latest.json()) : null;
-      }
-      if (!url) return setStatus('The Windows build hasn’t been published yet. You can run Pixel from source in the meantime.');
-      if (typeof url !== 'string' || !url.startsWith(github+'/releases/download/')) throw new Error();
-      if (dialog.current?.open) {
-        const version = url.match(/Pixel-Setup-([\d.]+)-x64\.exe$/)?.[1];
-        setStatus(`Pixel ${version ?? ''} for Windows x64 · Unsigned preview. Windows may block installation. Run the installer to upgrade an existing copy.`);
-        setDownloadUrl(url);
-      }
-    } catch { setStatus('Couldn’t check for a Windows build. Check GitHub Releases directly.'); }
-  }
+  const downloadUrl=github+'/releases/latest/download/Pixel-Setup-x64.exe';
   return <>
-    <GlassButton size="md" material="tinted" className="download" onClick={download}><svg viewBox="0 0 22 22" width="23" aria-hidden="true"><path fill="currentColor" d="M0 0h10v10H0zM12 0h10v10H12zM0 12h10v10H0zM12 12h10v10H12z"/></svg>Download for Windows</GlassButton>
-    <dialog ref={dialog} aria-label="Windows download"><h2>Pixel for Windows</h2><p role="status">{status}</p>
-      {downloadUrl && <p><GlassButton asChild className="download"><a href={downloadUrl}>Download installer ↓</a></GlassButton></p>}
+    <GlassButton size="md" material="tinted" className="download" onClick={()=>dialog.current?.showModal()}><svg viewBox="0 0 22 22" width="23" aria-hidden="true"><path fill="currentColor" d="M0 0h10v10H0zM12 0h10v10H12zM0 12h10v10H0zM12 12h10v10H12z"/></svg>Download for Windows</GlassButton>
+    <dialog ref={dialog} aria-label="Windows download"><h2>Pixel for Windows</h2><p role="status">Latest Pixel for Windows x64 · Unsigned preview. Windows may block installation. Close Pixel and run the installer over your current copy.</p>
+      <p><GlassButton asChild className="download"><a href={downloadUrl}>Download installer ↓</a></GlassButton></p>
       <a href={github+'/releases'}>Releases ↗</a> · <a href={github+'#development'}>Setup guide ↗</a>
       <GlassButton onClick={()=>dialog.current?.close()} material="tinted" className="bg-neutral-900 text-white">Close</GlassButton>
     </dialog>

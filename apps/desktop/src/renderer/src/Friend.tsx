@@ -7,6 +7,7 @@ import {PixelSprite, type Pose} from './PixelSprite';
 
 export function Friend(){
   const [pose,setPose]=useState<Pose>('idle');
+  const [motion,animate]=useState('');
   const [listening,setListening]=useState(false);
   const [side,setSide]=useState<string|null>(null);
   useEffect(()=>{
@@ -18,7 +19,10 @@ export function Friend(){
   },[]);
   useEffect(()=>window.cortex.onFriend((channel,value)=>{
     if(channel==='session')setSide(value);
-    else setPose(value as Pose);
+    else if(value==='flip'||value==='fall'||value==='recover'){
+      animate(value);
+      setPose(value==='recover'?'blink':'cheer');
+    }else {animate('');setPose(value as Pose)}
   }),[]);
   const start=useRef<number|null>(null);
   useEffect(()=>window.cortex.onListening(setListening),[]);
@@ -29,11 +33,11 @@ export function Friend(){
   }
   return <div className={'companion '+(side??'')}>
     {side&&<Caption/>}
-    <div className="actor">
+    <div className="actor" data-motion={motion}>
     <PixelSprite pose={listening?'listen':pose}/>
     <GlassButton className="pet" aria-label="Talk to your companion" pull={false}
-    onPointerEnter={()=>{window.cortex.gesture("still");setPose("wave")}}
-    onPointerLeave={()=>{if(start.current===null)setPose('idle')}}
+    onPointerEnter={()=>{window.cortex.gesture("still");if(!motion)setPose("wave")}}
+    onPointerLeave={()=>{if(!motion&&start.current===null)setPose('idle')}}
     onPointerDown={e=>{
       if(e.button!==0)return;
       start.current=e.screenX;

@@ -4,6 +4,23 @@ import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {downloadInstaller} from './src/main/download.js';
+import {advance,floor} from './src/main/physics.js';
+
+test('throws rebound at display edges and settle above the taskbar after one bounce',()=>{
+  const area={x:-1600,y:-100,width:1600,height:980};
+  const body={x:-150,y:100,vx:1300,vy:-1100,bounced:false};
+  let bounces=0;
+  for(let i=0;i<300;i++){
+    const vy=body.vy;
+    const done=advance(body,area,0.016);
+    assert.ok(body.x>=area.x && body.x<=-92 && body.y>=area.y && body.y<=floor(area));
+    if(vy>0 && body.vy<0)bounces++;
+    if(done)break;
+  }
+  assert.equal(bounces,1);
+  assert.equal(body.y,floor(area));
+  assert.equal(body.vx,0);
+});
 import {folderPlan,isFolderRequest} from './src/folder-request.js';
 
 test('typed and spoken folder requests',()=>{

@@ -37,7 +37,8 @@ jobs:
           cp "$installer" "$installer.sha256" .
           sha256sum --check "$file.sha256"
           cp "$(find portable -type f -name Pixel-win-x64.zip)" .
-          sha256sum "$file" Pixel-win-x64.zip > SHA256SUMS.txt
+          cp "$file" Pixel-Setup-x64.exe
+          sha256sum "$file" Pixel-Setup-x64.exe Pixel-win-x64.zip > SHA256SUMS.txt
           gh release create "v$version" --draft --target "$sha" --title "Pixel $version for Windows x64" \
             --notes "Unsigned Windows preview. Windows may block installation. Connect an API or use Ollama for chat." \
-            "$file" Pixel-win-x64.zip SHA256SUMS.txt
+            "$file" Pixel-Setup-x64.exe Pixel-win-x64.zip SHA256SUMS.txt

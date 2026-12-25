@@ -1,3 +1,4 @@
+import {advance,clamp,floor,type Flight} from './physics.js';
 import { app, globalShortcut, ipcMain, BrowserWindow, screen } from 'electron';
 import { spawn, execFile, type ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -26,7 +27,7 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
     const bounds=screen.getDisplayNearestPoint({x,y}).workArea;
     return {
       x:Math.max(bounds.x,Math.min(bounds.x+bounds.width-92,x)),
-      y:Math.max(bounds.y,Math.min(bounds.y+bounds.height-112,y))
+      y:floor(bounds)
     };
   }
   const friend=new BrowserWindow({
@@ -46,6 +47,22 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
     remaining=0;
     restUntil=Date.now()+8000+Math.random()*9000;
   };
+  let flight:Flight|undefined;
+  let tick=0, steps=0, recoverUntil=0;
+  const pose=(value:string)=>friend.webContents.send('friend:pose',value);
+  function settle(){
+    flight=undefined;
+    recoverUntil=0;
+    friend.setBounds(keepVisible(friend.getBounds()));
+    pose('idle');
+  }
+  function launch(vx:number,vy:number,flip=false){
+    const {x,y}=friend.getBounds();
+    if(reducedMotion){settle();return}
+    flight={x,y,vx:clamp(vx,-1500,1500),vy:clamp(vy,-1200,950),bounced:false};
+    tick=performance.now();
+    pose(flip?'flip':'fall');
+  }
   const closeSession=()=>{
     if(owner===friend)recording?.kill();
     if(!anchor || friend.isDestroyed())return;
@@ -59,6 +76,7 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
     if(friend.isDestroyed() || friend.webContents.isLoading())return;
     if(anchor){closeSession();return}
     pause();
+    if(flight||recoverUntil)settle();
     anchor=friend.getBounds();
     const area=screen.getDisplayMatching(anchor).workArea;
     const left=anchor.x-area.x>area.width/2;
@@ -71,38 +89,46 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
   friend.on('blur',()=>{if(owner===friend)recording?.kill()});
   const reposition=()=>{
     closeSession();
-    if(!friend.isDestroyed())friend.setBounds(keepVisible(friend.getBounds()));
+    if(!friend.isDestroyed())settle();
   };
   screen.on('display-removed',reposition);
   screen.on('display-metrics-changed',reposition);
   friend.on('close',event=>{if(!window.isDestroyed()){event.preventDefault();visible=false;closeSession();friend.hide()}});
+  let sample={x:0,y:0,time:0,vx:0,vy:0};
   let drag: { x:number;y:number;left:number;top:number;moved:boolean } | undefined;
   const gesture=(e:Electron.IpcMainEvent,mode:string)=>{
     if(friend.isDestroyed() || e.sender!==friend.webContents )return;
     const {x,y}=screen.getCursorScreenPoint();
     if(mode==='open'){void wake();return}
-    if(mode==='reduce'||mode==='animate'){reducedMotion=mode==='reduce';pause();return}
+    if(mode==='reduce'||mode==='animate'){reducedMotion=mode==='reduce';pause();if(reducedMotion&&flight)settle();return}
     if(!friend.isVisible())return;
     if(mode==='still'){pause();return}
     if(mode==='start'){
       pause();
       if(anchor){closeSession();return}
       const [left,top]=friend.getPosition();
+      flight=undefined;
+      recoverUntil=0;
+      pose('idle');
+      sample={x,y,time:performance.now(),vx:0,vy:0};
       drag={x,y,left,top,moved:false};
     }else if(mode==='move' && drag){
       if(Math.hypot(x-drag.x,y-drag.y)>5)drag.moved=true;
       if(!drag.moved)return;
+      const time=performance.now();
+      const dt=Math.max(0.008,(time-sample.time)/1000);
+      sample={x,y,time,vx:0.4*sample.vx+0.6*(x-sample.x)/dt,vy:0.4*sample.vy+0.6*(y-sample.y)/dt};
       const bounds=screen.getDisplayNearestPoint({x,y}).workArea;
       friend.setPosition(Math.max(bounds.x,Math.min(bounds.x+bounds.width-92,drag.left+x-drag.x)),
                          Math.max(bounds.y,Math.min(bounds.y+bounds.height-112,drag.top+y-drag.y)));
-    }else if(mode==='end' && drag){
-      if(!drag.moved)void wake();
+    }else if(drag){
+      if(!drag.moved && mode==='end')wake();
       else {
-        const [left,top]=friend.getPosition();
-        void writeFile(position,JSON.stringify({x:left,y:top})).catch(()=>undefined);
+        const fresh=mode==='end' && performance.now()-sample.time<100;
+        launch(fresh?sample.vx:0,fresh?sample.vy:0);
       }
       drag=undefined;
-    }else drag=undefined;
+    }
   };
   ipcMain.on('friend:gesture',gesture);
   ipcMain.handle('friend:visible',async (e,value?:boolean)=>{
@@ -120,21 +146,39 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
     void loaded.then(()=>{if(visible&&!friend.isDestroyed())friend.showInactive()}).catch(()=>{visible=false});
   });
   const walk=setInterval(()=>{
-    if(reducedMotion || friend.isDestroyed() || !friend.isVisible() || anchor || drag || recording || Date.now()<restUntil)return;
+    if(reducedMotion || friend.isDestroyed() || !friend.isVisible() || anchor || drag)return;
     const here=friend.getBounds();
+    if(flight){
+      const now=performance.now();
+      const done=advance(flight,screen.getDisplayMatching(here).workArea,(now-tick)/1000);
+      tick=now;
+      const x=Math.round(flight.x),y=Math.round(flight.y);
+      friend.setPosition(x,y);
+      if(done){
+        flight=undefined;
+        pause();
+        recoverUntil=Date.now()+950;
+        pose('recover');
+        void writeFile(position,JSON.stringify({x,y})).catch(()=>undefined);
+      }
+      return;
+    }
+    if(recoverUntil && Date.now()>=recoverUntil){recoverUntil=0;pose('idle')}
+    if(recording || Date.now()<restUntil)return;
     const cursor=screen.getCursorScreenPoint();
     if(Math.abs(cursor.x-here.x-46)<98 && Math.abs(cursor.y-here.y-56)<100){pause();return}
     if(!remaining){
       const area=screen.getDisplayMatching(here).workArea;
       direction=here.x-area.x<180?1:area.x+area.width-here.x<270?-1:Math.random()<.5?-1:1;
-      remaining=42+Math.floor(Math.random()*42);
+      if(++steps%3===0 && area.height>350){launch(direction*85,-665,true);return}
+      remaining=85+Math.floor(Math.random()*80);
       friend.webContents.send('friend:pose',direction===1?'right':'left');
     }
     const next=keepVisible({x:here.x+2*direction,y:here.y});
     friend.setPosition(next.x,next.y);
     remaining--;
     if(remaining===0 || next.x===here.x){friend.webContents.send('friend:pose','idle');pause()}
-  },40);
+  },16);
   const dismiss=(event:Electron.IpcMainEvent)=>{if(event.sender===friend.webContents)closeSession()};
   ipcMain.on('quick:close',dismiss);
   const stop = () => {

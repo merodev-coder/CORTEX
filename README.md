@@ -17,7 +17,9 @@ Download the [Windows x64 preview](https://github.com/merodev-coder/PIXEL/releas
 
 After setup, local chat, task storage and workspace tools can run without Wi-Fi or an API key. The desktop backend listens only on this PC. The website is a separate download page and never needs access to desktop data.
 
-## Desktop setup for 0.3.2
+## Desktop setup for 0.3.3
+
+Pixel walks along the bottom of the current monitor and occasionally does a backflip. Drag and release to drop him, or flick to throw. He bounces off screen edges and lands above the taskbar. Windows reduced motion keeps him stationary and skips the bounce.
 
 Voice input uses Windows speech recognition. Pixel sends text to the selected chat model after submission. Use **Finish dictation** in chat to keep the transcript, edit it and press Enter. Windows needs a speech language, a default microphone and microphone access for desktop apps.
 

@@ -108,3 +108,21 @@ body.character .actor .pet{opacity:0!important}
 .caption input,.desktop-shell .settings-view input,.desktop-shell .composer textarea{outline:none!important;box-shadow:none!important;color:#fff!important;-webkit-text-fill-color:white}
 .caption input::placeholder,.desktop-shell .settings-view input::placeholder,.desktop-shell .composer textarea::placeholder{color:#d6daf5!important;-webkit-text-fill-color:#d6daf5;opacity:.9}
 .settings-view [data-glass-host]:has(input:focus-visible),.composer:has(textarea:focus-visible),.caption [data-glass-host]:has(input:focus-visible){box-shadow:inset 0 -2px #b8c4ff!important}
+@media(prefers-reduced-motion:no-preference){
+  .actor .animated-pixel{translate:0 14px}
+  .actor[data-motion=flip] .animated-pixel{animation:backflip .68s ease-in-out}
+  .actor[data-motion=fall] .animated-pixel{transform:rotate(-12deg)}
+  .actor[data-motion=recover] .animated-pixel{animation:stand-up .9s ease-out;transform-origin:50% 91%}
+  @keyframes backflip{
+    0%{transform:rotate(0)}
+    45%{transform:rotate(-160deg) scale(.82)}
+    100%{transform:rotate(-360deg)}
+  }
+  @keyframes stand-up{
+    0%,12%{transform:scale(1.12,.54) rotate(-9deg)}
+    34%{transform:scale(.94,1.08)}
+    49%,73%{transform:rotate(-9deg)}
+    61%,85%{transform:rotate(8deg)}
+    100%{transform:none}
+  }
+}

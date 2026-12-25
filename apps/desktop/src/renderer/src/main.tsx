@@ -958,9 +958,9 @@ function App() {
           </article>)}</div> : <div className="task-empty"><span className="empty-orb">✓</span><h2>No tasks yet</h2><p>Create a task or save a plan from chat.</p></div>}
         </section> : view === 'files' ? <section className="files-view">
           <header className="files-header"><div><h1>Files</h1></div><GlassButton size="md" material="tinted" className="accent" onClick={() => void chooseWorkspace()}>Choose folder</GlassButton></header>
-          <div className="files-toolbar">
-            <label className="workspace-picker">WORKSPACE<GlassSelect label="Folder" value={workspaceId} options={workspaces.map(w=>({label:w.name,value:w.id}))} onValueChange={v=>{if(v)void loadWorkspaceDirectory(v,'')}}/></label>
-            <label className="file-search">SEARCH FILES<GlassInput type="search" value={fileSearch} onChange={(event) => void searchWorkspace(event.target.value)} placeholder="Find by name" disabled={!workspaceId} /></label>
+          <div className="files-toolbar dark">
+            <GlassSelect className="workspace-field" label="Workspace" placeholder="Choose a folder" value={workspaceId} options={workspaces.map(w=>({label:w.name,value:w.id}))} onValueChange={v=>{if(v)void loadWorkspaceDirectory(v,'')}}/>
+            <label className="file-search">Search files<GlassInput className="search-field w-full" type="search" value={fileSearch} onChange={(event) => void searchWorkspace(event.target.value)} placeholder="Find by name" disabled={!workspaceId} /></label>
             <div className="file-actions"><GlassButton size="sm" type="button" disabled={!workspaceId} onClick={() => void createWorkspaceItem('file')}>New file</GlassButton><GlassButton size="sm" type="button" disabled={!workspaceId} onClick={() => void createWorkspaceItem('folder')}>New folder</GlassButton><GlassButton size="sm" type="button" disabled={!workspaceId} onClick={() => void revokeWorkspace()}>Remove access</GlassButton></div>
           </div>
           <p className="file-message" role="status" aria-live="polite">{fileMessage ?? ' '}</p>

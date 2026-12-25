@@ -1,4 +1,5 @@
-import {isFolderRequest} from './folder-request.js';
+import {projectPlan} from './project-request.js';
+import {folderPlan,isFolderRequest} from './folder-request.js';
 
 function normalize(text:string){
   return text.trim().replace(/[.?!]+$/,'').replace(/\s+/g,' ')
@@ -37,6 +38,7 @@ const formats: [RegExp,string][]=[
 ];
 
 export function fileCommand(text:string){
+  if(projectPlan(folderPhrase(text)))return;
   const phrase=normalize(location(text).phrase)
     .replace(/^(?:okay[, ]+|now[, ]+|then |and )+/i,'')
     .replace(/\binside (?:of )?it\b/ig,'in it')
@@ -77,7 +79,33 @@ export function fileCommand(text:string){
   return {name,folder,edit,content};
 }
 
+// Parse quoted data before looking for locations or other commands in the request.
+export function literalRequest(text:string){
+  const match=/^(.+?)\s+(?:containing|with (?:the )?(?:text|contents?)|that says|saying|with)\s+["“]([\s\S]+)["”][.!?]?$/i.exec(text.trim());
+  if(!match)return;
+  const command=fileCommand(match[1]);
+  if(!command)return;
+  return {command,request:match[1],value:match[2]};
+}
+
+export function followUp(text:string){
+  const phrase=normalize(text).replace(/^now,? /i,'');
+  if(/^undo (?:the |my |your )?(?:last )?(?:file )?(?:edit|change|replacement)$/i.test(phrase))return {kind:'undo'} as const;
+  if(/^(?:show|reveal) (?:it|(?:the |my )?(?:last |that |this )?file)(?: in (?:file )?explorer)?$/i.test(phrase))return {kind:'show'} as const;
+  const append=/^(?:append|add)(?: the line)? ["“]([\s\S]+)["”] to (?:it|(?:the |that |this |the last )file)$/i.exec(text.trim().replace(/[.!?]$/,'').replace(/^(?:please |now,? )/i,''));
+  if(append)return {kind:'append',value:append[1]} as const;
+}
+
 export function actionRequest(text:string){
-  return !!(browserCommand(text)||fileCommand(text)||isFolderRequest(folderPhrase(text))||
+  return !!(projectPlan(folderPhrase(text))||followUp(text)||literalRequest(text)||browserCommand(text)||fileCommand(text)||isFolderRequest(folderPhrase(text))||
     /^(?:open|launch|start) (?:microsoft |ms )?paint\b/i.test(normalize(text)));
+}
+
+// Local actions shouldn't wait for a sleeping Ollama server or a cloud connection.
+export function needsChatModel(text:string){
+  if(followUp(text)||literalRequest(text)||browserCommand(text))return false;
+  const cmd=fileCommand(text);
+  if(cmd)return cmd.content;
+  const phrase=folderPhrase(text);
+  return !projectPlan(phrase)&&!folderPlan(phrase)&&!/^open paint$/i.test(normalize(text));
 }

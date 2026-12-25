@@ -30,18 +30,18 @@ export function starter(text:string,cmd:Command){
 }
 
 export async function saveRequest(files:WorkspaceFileService,grant:WorkspaceGrant,path:string,cmd:Command,
-  generate:()=>Promise<string>,confirm:()=>Promise<boolean>,active:()=>boolean,fallback=''){
-  let before:string|undefined;
+  generate:()=>Promise<string>,confirm:()=>Promise<boolean>,active:()=>boolean,fallback='',literal?:string){
+  let before:Buffer|undefined;
   try{
-    if(cmd.edit)before=(await files.read(grant.id,path)).content;
+    if(cmd.edit)before=await files.fileSnapshot(grant.id,path);
     else await files.validateNewFile(grant.id,path);
   }catch(error){
     if(String(error).includes('Protected'))return 'That path is protected in Settings.';
     if(String(error).includes('already exists'))return 'File already exists. Ask to replace it explicitly.';
     return 'Check the folder and filename. No changes made.';
   }
-  let content='',local=false;
-  if(cmd.content){
+  let content=literal??'',local=false;
+  if(cmd.content&&literal===undefined){
     try{content=generatedText(await generate(),cmd.name)}
     catch{if(!fallback)return 'AI connection failed. Check the provider and model. No file written.'}
     if(!content.trim()&&fallback){content=fallback;local=true}
@@ -51,9 +51,21 @@ export async function saveRequest(files:WorkspaceFileService,grant:WorkspaceGran
   if(!active())return 'Cancelled when Pixel lost focus.';
   if(!(grant.personal&&grant.quickCreate)&&!await confirm())return 'Cancelled.';
   if(!active())return 'Cancelled when Pixel lost focus.';
-  if(cmd.edit){
-    if((await files.read(grant.id,path)).content!==before)return 'File changed. Try again.';
-    await files.write(grant.id,path,content);
+  if(before){
+    const replacement=Buffer.from(content);
+    if(!await files.replaceChecked(grant.id,path,before,replacement))return 'File changed. Nothing overwritten.';
   }else await files.createFile(grant.id,path,content);
   return (local?'Created from local sample · ':cmd.edit?'Updated ':'Created ')+join(grant.root,path);
+}
+
+export async function appendLine(files:WorkspaceFileService,grant:WorkspaceGrant,path:string,value:string,
+  confirm:()=>Promise<boolean>,active:()=>boolean){
+  const before=await files.fileSnapshot(grant.id,path);
+  if(!(grant.personal&&grant.quickCreate)&&!await confirm())return 'Cancelled.';
+  if(!active())return 'Cancelled when Pixel lost focus.';
+  const newline=before.includes('\r\n')?'\r\n':'\n';
+  const gap=before.length&&before.at(-1)!==10?newline:'';
+  const after=Buffer.concat([before,Buffer.from(gap+value+newline)]);
+  if(!await files.replaceChecked(grant.id,path,before,after))return 'File changed. Nothing overwritten.';
+  return 'Updated '+join(grant.root,path);
 }

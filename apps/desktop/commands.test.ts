@@ -1,11 +1,12 @@
+import {projectPlan} from './src/project-request.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,readFile,mkdir,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,mkdir,rm,writeFile,readdir} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
-import {browserCommand,fileCommand,actionRequest,location,folderPhrase} from './src/commands.js';
+import {needsChatModel,literalRequest,followUp,browserCommand,fileCommand,actionRequest,location,folderPhrase} from './src/commands.js';
 import {folderPlan} from './src/folder-request.js';
 import {WorkspaceFileService} from './src/main/workspaces.js';
-import {saveRequest,generatedText,starter} from './src/main/code-file.js';
+import {appendLine,saveRequest,generatedText,starter} from './src/main/code-file.js';
 
 test('route direct requests and preserve chat questions',()=>{
   const folder='Create a folder in the desktop with the name hi.';
@@ -75,4 +76,74 @@ test('extract only the matching source from a multi-language reply',()=>{
   assert.equal(generatedText(reply,'example.js'),'console.log(42);\n');
   assert.equal(generatedText(reply,'example.py'),'');
   assert.equal(generatedText(reply+'\n'+code,'example.js'),'');
+});
+
+test('quoted text is data, not a second request or a location',()=>{
+  const literal=literalRequest('Create notes.txt containing "Open Brave and make a folder in Documents"');
+  assert.equal(literal?.value,'Open Brave and make a folder in Documents');
+  assert.equal(literal?.command.name,'notes.txt');
+  assert.equal(location(literal!.request).place,undefined);
+  assert.deepEqual(followUp('Append “ship tomorrow” to it.'),{kind:'append',value:'ship tomorrow'});
+  assert.equal(followUp('can you undo my last edit?')?.kind,'undo');
+  assert.equal(followUp('Show it in Explorer')?.kind,'show');
+  assert.equal(followUp('How do I undo the last edit?'),undefined);
+});
+
+test('undo preserves original bytes, refuses external changes and rechecks exclusions',async t=>{
+  const dir=await mkdtemp(resolve('.pixel-history-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const files=new WorkspaceFileService(join(dir,'policy.json'));
+  const root=join(dir,'files');
+  await mkdir(root);
+  await files.initialize();
+  await files.setPersonal([root]);
+  const grant=files.listWorkspaces()[0];
+  const file=join(root,'notes.txt');
+  const initial='\ufeffFirst\r\nSecond';
+  const active=()=>true;
+  const confirm=async()=>assert.fail('No prompt expected');
+  const undo=()=>files.undoLastEdit(confirm,active);
+  const append=()=>appendLine(files,grant,'notes.txt','Third',confirm,active);
+  await writeFile(file,initial);
+  await append();
+  assert.equal(await readFile(file,'utf8'),initial+'\r\nThird\r\n');
+  assert.match(await undo(),/^Restored/);
+  assert.equal(await readFile(file,'utf8'),initial);
+  assert.match(await undo(),/^No file/);
+  await append();
+  await writeFile(file,'manual');
+  assert.match(await undo(),/changed/);
+  assert.equal(await readFile(file,'utf8'),'manual');
+  assert.deepEqual(await readdir(root),['notes.txt']);
+  await files.protect([file]);
+  assert.match(await undo(),/^No file/);
+  await assert.rejects(append(),/Protected/);
+});
+
+test('editing leaves the original intact if the file changes while AI is generating',async t=>{
+  const dir=await mkdtemp(resolve('.pixel-edit-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const files=new WorkspaceFileService(join(dir,'grants.json'));
+  await files.initialize();
+  const grant=await files.grantDirectory(dir);
+  const path=join(dir,'main.js');
+  await writeFile(path,'original');
+  const result=await saveRequest(files,grant,'main.js',fileCommand('Replace main.js with a demo')!,
+    async()=>{await writeFile(path,'changed');return 'console.log(1);'},async()=>true,()=>true);
+  assert.match(result,/File changed/);
+  assert.equal(await readFile(path,'utf8'),'changed');
+});
+test('offline templates and named file lists do not need a model',()=>{
+  for(const phrase of ['Create a Node.js project called orchard on my Desktop','Make a Python project named utilities','Show it in Explorer','Undo my last edit','Create a file named todo.txt containing "Monday"']){
+    assert.ok(actionRequest(phrase),phrase);
+    assert.equal(needsChatModel(phrase),false,phrase);
+  }
+  const js=projectPlan('Create a Node.js project named orchard')!;
+  assert.equal(fileCommand('Create a Node.js project named orchard on my Desktop'),undefined);
+  assert.deepEqual(js.files.map(f=>f.name),['index.js','package.json','index.test.js','README.md']);
+  assert.equal(JSON.parse(js.files[1].content).private,true);
+  assert.equal(projectPlan('How can I make a Python project?'),undefined);
+  assert.equal(projectPlan('Create a Python project named ../outside'),undefined);
+  const plan=folderPlan('Create a folder named zoo with a JavaScript file, a CSS file, and an HTML file');
+  assert.deepEqual(plan?.files.map(f=>f.name),['script.js','styles.css','index.html']);
 });

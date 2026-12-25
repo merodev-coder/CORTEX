@@ -22,7 +22,14 @@ export function folderPlan(text:string) {
   if(!match)return;
   const name=match[1]||'New Folder';
   if(!/^[\p{L}\p{N}_ -]+$/u.test(name)||/\b(?:and|with|inside|containing|in|on|then|called|named)\b/i.test(name))return;
-  const names=files.length?files[0].split(/,\s*| and /i).map(part=>{
+  const names=files.length?files[0].split(/,\s*(?:and )?| and /i).map(part=>{
+    const typed=/^(?:(?:a|an|the) )?(?:new )?(java\s*script|js|python|html|type\s*script|ts|css|markdown|json|csv) file(?: (?:called|named) ([\p{L}\p{N}_-]+(?:\.\w+)?))?$/iu.exec(part);
+    if(typed){
+      const defaults:Record<string,string>={javascript:'script.js',js:'script.js',python:'main.py',html:'index.html',typescript:'script.ts',ts:'script.ts',css:'styles.css',markdown:'README.md',json:'data.json',csv:'data.csv'};
+      const fallback=defaults[typed[1].replace(/\s/g,'').toLowerCase()];
+      if(!typed[2])return fallback;
+      return typed[2].includes('.')?typed[2]:typed[2]+fallback.slice(fallback.lastIndexOf('.'));
+    }
     const file=/^(?:a |an )?(?:new )?(?:text )?file(?: (?:named |called )?(.+))?$/i.exec(part);
     if(!file)return part;
     const filename=file[1]||'notes.txt';

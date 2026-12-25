@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { appendFile, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { appendFile, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 
 export interface WorkspaceGrant { id: string; name: string; root: string; quickCreate?: boolean; personal?: boolean }
@@ -11,6 +11,9 @@ const maxSearchResults = 100;
 
 export class WorkspaceFileService {
   private grants = new Map<string, WorkspaceGrant>();
+  // Only the last successful assistant edit is reversible, for this process.
+  private previous?: {id:string; path:string; before:Buffer; after:Buffer};
+  private editing=false;
   askedPersonal = false;
 
   async setPersonal(roots:string[]){
@@ -24,6 +27,7 @@ export class WorkspaceFileService {
     }
     const previous=this.grants,asked=this.askedPersonal;
     this.grants=next;
+    this.previous=undefined;
     this.askedPersonal=true;
     try{await this.persist()}
     catch(error){this.grants=previous;this.askedPersonal=asked;throw error}
@@ -39,6 +43,7 @@ export class WorkspaceFileService {
   async protect(paths: string[]) {
     const canonical = await Promise.all(paths.map(path => realpath(path)));
     for (const path of canonical) this.excluded.add(path);
+    this.previous=undefined;
     await this.persist();
   }
 
@@ -128,6 +133,7 @@ export class WorkspaceFileService {
   }
 
   async revoke(id: string): Promise<void> {
+    if(this.previous?.id===id)this.previous=undefined;
     if (!this.grants.delete(id)) throw new Error('Workspace grant was not found');
     await this.persist();
   }
@@ -176,6 +182,49 @@ export class WorkspaceFileService {
       await writeFile(path, bytes, { flag: 'wx' });
     }
     return { size: bytes.byteLength };
+  }
+
+  async fileSnapshot(id:string,requestedPath:string){
+    const path=await this.resolvePath(id,requestedPath);
+    const info=await stat(path);
+    if(!info.isFile()||info.size>maxFileBytes)throw new Error('Expected a small text file');
+    const bytes=await readFile(path);
+    if(bytes.length>maxFileBytes||bytes.includes(0))throw new Error('Expected a small text file');
+    new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+    return bytes;
+  }
+
+  async replaceChecked(id:string,path:string,before:Buffer,after:Buffer,undo=false){
+    if(this.editing)throw new Error('Another edit is in progress');
+    if(after.length>maxFileBytes||after.includes(0))throw new Error('Invalid file content');
+    this.editing=true;
+    try{
+      const file=await this.resolvePath(id,path);
+      const tmp=resolve(dirname(file),'.pixel-'+randomUUID()+'.tmp');
+      // Keep the original intact until a complete replacement is on disk.
+      const handle=await open(tmp,'wx',0o600);
+      try{
+        try{await handle.writeFile(after);await handle.sync()}
+        finally{await handle.close()}
+        if(!(await this.fileSnapshot(id,path)).equals(before))return false;
+        if(await this.resolvePath(id,path)!==file)return false;
+        this.check(file);
+        await rename(tmp,file);
+      }finally{await rm(tmp,{force:true}).catch(()=>undefined)}
+      this.previous=undo?undefined:{id,path,before,after};
+      return true;
+    }finally{this.editing=false}
+  }
+
+  async undoLastEdit(confirm:(file:string)=>Promise<boolean>,active:()=>boolean){
+    const edit=this.previous;
+    if(!edit)return 'No file edit to undo in this session.';
+    const grant=this.getGrant(edit.id);
+    const file=await this.resolvePath(edit.id,edit.path);
+    if(!(grant.personal&&grant.quickCreate)&&!await confirm(file))return 'Cancelled.';
+    if(!active()||edit!==this.previous)return 'Cancelled.';
+    const restored=await this.replaceChecked(edit.id,edit.path,edit.after,edit.before,true);
+    return restored?'Restored '+file:'File changed since the edit. Nothing overwritten.';
   }
 
   async validateNewFile(id:string,requestedPath:string){

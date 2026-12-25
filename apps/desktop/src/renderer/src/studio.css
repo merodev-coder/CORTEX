@@ -113,6 +113,8 @@ body.character .actor .pet{opacity:0!important}
 .caption:after{content:"";position:absolute;bottom:-8px;left:calc(var(--offset) + 26px);
   width:20px;height:10px;background:#16183b;clip-path:polygon(0 0,100% 0,100% 30%,80% 30%,80% 65%,63% 65%,63% 100%,37% 100%,37% 65%,20% 65%,20% 30%,0 30%)}
 .caption-line{display:flex;align-items:center;gap:10px;min-width:0}
+.caption .listen-again{width:34px;height:34px;padding:0;color:#dcf64c;flex:none}
+.caption .listen-again:focus-visible{outline:2px solid #dcf64c;outline-offset:2px}
 .caption-signal{flex:none;height:18px;display:flex;align-items:center;gap:2px;color:#dcf64c;filter:drop-shadow(0 0 4px #dcf64c44)}
 .caption-signal i{background:currentColor;width:3px;height:5px}
 .caption-signal i:nth-child(even){height:11px}

@@ -1,3 +1,4 @@
+import {actionRequest,needsChatModel} from '../../commands';
 import type {Status} from './Companion';
 import {VoiceStrings} from './VoiceStrings';
 import {GlassSelect} from '../../../../visuals/controls/glass-select';
@@ -72,7 +73,28 @@ function Caption(){
   const cancelled=useRef(false);
   const typed=useRef(false);
   const sending=useRef(false);
+  const [capturing,setCapturing]=useState(false);
+  function start(){
+    if(speech.current||sending.current||cancelled.current)return;
+    typed.current=false;
+    setCapturing(true);
+    report('Listening…');
+    meter(0);
+    input.current?.querySelector('textarea')?.focus();
+    speech.current=window.cortex.dictate().then(words=>{
+      if(!typed.current && !cancelled.current){
+        edit(words);
+        report(words?'Review · Enter to send':'No speech heard · Type or use Win + H');
+      }
+      return words;
+    }).catch(error=>{
+      if(!typed.current)report(String(error).includes('Microphone unavailable')?'Check Windows microphone access':'Try Win + H or type below');
+      return '';
+    }).finally(()=>{speech.current=null;setCapturing(false)});
+  }
+
   useEffect(()=>{
+    cancelled.current=false;
     const off=window.cortex.onLevel(value=>{
       if(typed.current)return;
       meter(value);
@@ -83,19 +105,6 @@ function Caption(){
     void window.cortex.listWorkspaces().then(items=>{
       list(items);
     });
-    function start(){
-      input.current?.querySelector('textarea')?.focus();
-      speech.current=window.cortex.dictate().then(words=>{
-        if(!typed.current && !cancelled.current){
-          edit(words);
-          report(words?'Review · Enter to send':'No speech heard · Type or use Win + H');
-        }
-        return words;
-      }).catch(error=>{
-        if(!typed.current)report(String(error).includes('Microphone unavailable')?'Check Windows microphone access':'Try Win + H or type below');
-        return '';
-      }).finally(()=>{speech.current=null});
-    }
     if(document.hasFocus())start();else window.addEventListener('focus',start,{once:true});
     return ()=>{off();cancelled.current=true;window.removeEventListener('keydown',close);window.removeEventListener('focus',start)};
   },[]);
@@ -113,13 +122,14 @@ function Caption(){
       if(!phrase||cancelled.current)return;
       if(phrase.length>2000){report('Shorten your request to 2,000 characters.');return}
       report('Working…');
-      const status=await window.cortex.ollamaStatus().catch(()=>null) as Status|null;
+      const status=needsChatModel(phrase)?await window.cortex.ollamaStatus().catch(()=>null) as Status|null:null;
       if(cancelled.current)return;
       const model=status?.models.includes(status.defaultModel)?status.defaultModel:status?.models[0]??'';
       const reply=await window.cortex.quickAsk({text:phrase,workspace:folder,model});
       answer(reply);
       report('');
-      edit('');
+      if(!actionRequest(phrase)||/^(?:Created|Updated|Showing|Restored|Opened|Paint launch|Drawing)\b/.test(reply))edit('');
+      requestAnimationFrame(()=>input.current?.querySelector('textarea')?.focus());
     }catch{report('Check the model and folder, then retry.')}
     finally{sending.current=false;setWaiting(false)}
   }
@@ -128,6 +138,12 @@ function Caption(){
       <span className="caption-signal" aria-hidden="true"><i/><i/><i/><i/><i/></span>
       <output role="status">{note||result}</output>
       {note==='Listening…'&&<VoiceStrings live level={level}/>}
+      {!waiting&&!capturing&&!text&&<GlassButton size="sm" type="button" className="listen-again" pull={false}
+        onClick={()=>start()} aria-label="Listen again" title="Listen again">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          <rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/>
+        </svg>
+      </GlassButton>}
       {text&&!waiting&&<kbd aria-hidden="true">↵</kbd>}
     </div>
     <textarea rows={2} onKeyDown={e=>{

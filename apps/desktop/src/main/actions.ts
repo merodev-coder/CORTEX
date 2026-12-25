@@ -1,9 +1,11 @@
-import {browserCommand,fileCommand,folderPhrase,location} from '../commands.js';
+import {sessionSignal} from './activation.js';
+import {projectPlan} from '../project-request.js';
+import {browserCommand,followUp,literalRequest,fileCommand,folderPhrase,location} from '../commands.js';
 import {destination} from './personal.js';
 import {openBrowser} from './browser.js';
-import {saveRequest,starter} from './code-file.js';
+import {appendLine,saveRequest,starter} from './code-file.js';
 import {folderPlan,isFolderRequest} from '../folder-request.js';
-import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { app, shell, BrowserWindow, dialog, ipcMain } from 'electron';
 import { z } from 'zod';
 import { join } from 'node:path';
 import { execFile, spawn } from 'node:child_process';
@@ -30,21 +32,45 @@ function localIntent(text:string) {
 
 export function registerActions(workspaces:WorkspaceFileService, request:(path:string,init:RequestInit,timeout:number)=>Promise<unknown>){
   let busy=false;
+  let lastFile:{id:string;path:string}|undefined;
   let last:{id:string;base:string;name:string}|undefined;
   ipcMain.handle('quick:ask',async(event,data:unknown)=>{
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!win?.isFocused() || event.senderFrame!==event.sender.mainFrame || busy) throw new Error('Unavailable');
     const {text,workspace,model}=input.parse(data);
     busy=true;
+    const signal=sessionSignal(win);
     try {
       const browser=browserCommand(text);
       if(browser)return await openBrowser(browser);
       const grants=workspaces.listWorkspaces();
-      const {place}=location(text);
-      const command=fileCommand(text);
-      const phrase=folderPhrase(text);
+      const active=()=>!signal?.aborted&&!win.isDestroyed()&&win.isFocused();
+      const review=async(message:string)=>(await dialog.showMessageBox(win,{
+        buttons:['Cancel','Continue'],defaultId:0,cancelId:0,message
+      })).response===1;
+      const follow=followUp(text);
+      if(follow?.kind==='undo')return await workspaces.undoLastEdit(path=>review('Restore the previous contents of '+path+'?'),active);
+      if(follow){
+        const grant=grants.find(g=>g.id===lastFile?.id);
+        if(!lastFile||!grant)return 'Create or edit a file in this session first.';
+        if(workspace&&workspace!==grant.id)return 'Switch back to the previous workspace first.';
+        const path=lastFile.path;
+        if(follow.kind==='show'){
+          await workspaces.fileSnapshot(grant.id,path);
+          if(!active())return 'Cancelled.';
+          shell.showItemInFolder(join(grant.root,path));
+          return 'Showing '+path+' in Explorer.';
+        }
+        return await appendLine(workspaces,grant,path,follow.value,()=>review('Append a line to '+join(grant.root,path)+'?'),active);
+      }
+      const literal=literalRequest(text);
+      const instruction=literal?.request??text;
+      const {place}=location(instruction);
+      const command=literal?.command??fileCommand(text);
+      const phrase=folderPhrase(instruction);
       const target=await destination(grants,place,workspace);
-      if(place&&!target&&(command||isFolderRequest(phrase)))return 'Allow access to '+place+' in Settings or Files first.';
+      const project=projectPlan(phrase);
+      if(place&&!target&&(command||project||isFolderRequest(phrase)))return 'Allow access to '+place+' in Settings or Files first.';
       if(command){
         if(!file.shape.name.safeParse(command.name).success)return 'Unsupported filename.';
         const recent=last&&grants.find(g=>g.id===last?.id);
@@ -57,20 +83,22 @@ export function registerActions(workspaces:WorkspaceFileService, request:(path:s
         if(folder&&!segment.safeParse(folder).success)return 'Unsupported folder name.';
         const path=join(dest.base,folder,command.name);
         const fallback=starter(text,command);
-        if(command.content&&!model&&!fallback)return 'Connect an AI in Settings to generate file contents.';
-        return await saveRequest(workspaces,dest.grant,path,command,async()=>{
+        if(!literal&&command.content&&!model&&!fallback)return 'Connect an AI in Settings to generate file contents.';
+        const result=await saveRequest(workspaces,dest.grant,path,command,async()=>{
           if(!model)return '';
           const messages=[
             {role:'system',content:'Generate only the complete text for '+command.name+'. The host handles file operations. Do not give instructions or describe your capabilities. Return one fenced code block without commentary. Never include commands to run the file.'},
             {role:'user',content:text}
           ];
-          const response=await request('/providers/ollama/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model,messages})},95000);
+          const response=await request('/providers/ollama/chat',{signal,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model,messages})},95000);
           return z.object({content:z.string()}).parse(response).content;
         },async()=> (await dialog.showMessageBox(win,{buttons:['Cancel',command.edit?'Replace':'Create'],defaultId:0,cancelId:0,
           message:(command.edit?'Replace contents of ':'Create ')+join(dest.grant.root,path)+'?'})).response===1,
-          ()=>!win.isDestroyed()&&win.isFocused(),fallback);
+          active,fallback,literal?.value);
+        if(/^(Created|Updated) /.test(result))lastFile={id:dest.grant.id,path};
+        return result;
       }
-      let candidate:unknown=localIntent(phrase);
+      let candidate:unknown=project??localIntent(phrase);
       const direct=!!candidate;
       if (!candidate) {
         if (!model) return 'Connect AI in Settings or try “Open Paint” or “Create a folder named Notes with ideas.txt”.';
@@ -80,7 +108,7 @@ export function registerActions(workspaces:WorkspaceFileService, request:(path:s
             {role:'system',content:'Answer the user in plain text. No tools ran. Never claim to have changed their device.'},
             {role:'user',content:text}
           ];
-          const response=await request('/providers/ollama/chat',{method:'POST',headers:{'Content-Type':'application/json'},
+          const response=await request('/providers/ollama/chat',{signal,method:'POST',headers:{'Content-Type':'application/json'},
             body:JSON.stringify({model,messages})},95000);
           return z.object({content:z.string().min(1)}).parse(response).content;
         }
@@ -88,18 +116,18 @@ export function registerActions(workspaces:WorkspaceFileService, request:(path:s
           {role:'system',content:'Reply with one JSON object. For ordinary chat use {"action":"reply","text":"your answer"}. Only on explicit request to create a new folder use {"action":"folder","name":"folder name","files":[{"name":"notes.txt","content":"text"}]} with 0 to 8 simple names ending txt, md, csv, json, html, css, js, ts, jsx, tsx or py. For opening Windows Paint use {"action":"paint","cat":false}, true only to draw a cat. No other tools. Never claim an operation succeeded. Source files require approval and will not be executed.'},
           {role:'user',content:text}
         ]};
-        const res=z.object({content:z.string().max(52000)}).parse(await request('/providers/ollama/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)},95000));
+        const res=z.object({content:z.string().max(52000)}).parse(await request('/providers/ollama/chat',{signal,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)},95000));
         try { candidate=JSON.parse(res.content.trim().replace(/^```(?:json)?\s*|\s*```$/gi,'')); } catch { return 'The model returned an unreadable reply. No actions taken.'; }
       }
       const checked=proposal.safeParse(candidate);
       if(!checked.success) return 'Unsupported action or unsafe filename. Nothing was run.';
       const plan=checked.data;
-      if(plan.action==='folder' && !isFolderRequest(phrase))return 'No folder requested. Nothing created.';
+      if(plan.action==='folder' && !project && !isFolderRequest(phrase))return 'No folder requested. Nothing created.';
       if(plan.action==='folder' && !plan.files.length && /\bfiles?\b|\.\w{2,5}\b/i.test(text))
         return 'No file was proposed. Try “Create a folder named Notes with ideas.txt”.';
       if(isFolderRequest(phrase) && plan.action!=='folder')return 'No files created. Try “Create a folder called Notes with ideas.txt”.';
       if(plan.action==='reply') return plan.text;
-      if(win.isDestroyed() || !win.isFocused()) return 'Cancelled when Pixel lost focus.';
+      if(!active()) return 'Cancelled when Pixel lost focus.';
       if(plan.action==='paint'){
         const confirm=await dialog.showMessageBox(win,{type:'question',buttons:['Cancel','Open Paint'],defaultId:0,cancelId:0,
           message:plan.cat?'Trace a cat in a new Paint document?':'Open Microsoft Paint?',
@@ -126,18 +154,30 @@ export function registerActions(workspaces:WorkspaceFileService, request:(path:s
         detail:plan.files.map(item=>item.name+' · '+item.content.length+' characters'+(sourceFile.test(item.name)?' · Review before running':'')).join('\n') || 'Empty folder. Existing folders cannot be overwritten.'});
         if(confirm.response!==1) return 'Cancelled.';
       }
+      if(!active())return 'Cancelled.';
       try{await workspaces.createFolder(grant.id,join(base,plan.name))}
       catch(error){
         return (error as NodeJS.ErrnoException).code==='EEXIST'?'That folder already exists. Choose a new name.':'Folder unavailable. Check Files and protected paths.';
       }
       last={id:grant.id,base,name:plan.name};
+      lastFile=undefined;
       let count=0;
       for(const item of plan.files){
         try {await workspaces.createFile(grant.id,join(base,plan.name,item.name),item.content);count++;}
         catch {return 'Created '+plan.name+' with '+count+' files. Stopped at '+item.name+'.';}
       }
+      if(count===1)lastFile={id:grant.id,path:join(base,plan.name,plan.files[0].name)};
       return 'Created '+plan.name+' with '+count+' files in '+join(grant.root,base)+'.';
-    } finally {busy=false}
+    } catch(error){
+      if(String(error).includes('Protected'))return 'That path is protected in Settings.';
+      const code=(error as NodeJS.ErrnoException)?.code;
+      if(code==='ENOENT')return 'File or folder no longer available. Check the location.';
+      if(code==='ENOSPC')return 'Disk full. Free up space and try again.';
+      if(code==='EACCES'||code==='EPERM'||code==='EBUSY')return 'Windows blocked access. Close the file and check its permissions.';
+      throw error;
+    } finally {
+      busy=false;
+    }
   });
   app.once('will-quit',()=>ipcMain.removeHandler('quick:ask'));
 }

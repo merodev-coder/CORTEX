@@ -136,6 +136,15 @@ On first launch, choose **Allow personal folders** to grant access to your Windo
 
 The companion remembers the most recently created folder during the session. Type the location explicitly to override it. Pixel supports specific commands and does not run arbitrary model-generated shell instructions.
 
+#### Try a project offline
+
+1. Say “Create a Node.js project named Orbit on my Desktop.” Pixel writes a starter, test, package manifest and README. “Make a Python project named Orbit” creates a Python starter with a test and README instead. Pixel does not execute either project.
+2. Type `Create notes.txt containing "First milestone"`. The quoted text is written locally inside the last project. Use the microphone button to listen again without closing the bubble.
+3. Type `Append "Add tests" to it` and then `Show it in Explorer`. Follow-ups use the most recent single file, and access rules still apply.
+4. Use `Undo my last edit` to restore the last assistant replacement or append. Pixel keeps one previous version in memory until you quit, change access or edit again. Undo checks for subsequent changes and never deletes newly created files.
+
+Esc dismisses the bubble and cancels pending generation for that session. It does not roll back completed writes or guarantee cancellation at the external provider.
+
 The preview runs Whisper Small English on the CPU. The microphone helper streams up to 27 seconds of mono audio in memory. No speech API key is required. Sending the resulting text uses your configured chat provider, which can be external.
 
 To reproduce on Windows x64, stage these files under the ignored `release/speech/` directory.

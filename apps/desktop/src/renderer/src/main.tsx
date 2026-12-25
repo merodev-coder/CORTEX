@@ -593,7 +593,7 @@ function App() {
       try{
         const reply=await window.cortex.quickAsk({text:draft,workspace:workspaceId,model:ollama?.running?selectedModel:''});
         setOperation(reply);
-        if(/^(Created|Updated|Opened) /.test(reply))setDraft('');
+        if(/^(Created|Updated|Opened|Restored|Showing) /.test(reply))setDraft('');
         const folders=await window.cortex.listWorkspaces();
         setWorkspaces(folders);
         const target=workspaceId??(folders.length===1?folders[0].id:null);

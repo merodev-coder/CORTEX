@@ -14,6 +14,11 @@ let watcher: ChildProcess | undefined;
 let recording: ChildProcess | undefined;
 let busy = false;
 
+const voiceSessions=new WeakMap<BrowserWindow,AbortController>();
+export function sessionSignal(window:BrowserWindow){
+  return voiceSessions.get(window)?.signal;
+}
+
 export async function registerActivation(window: BrowserWindow, preload:string, html:string) {
   const speechDir=join(import.meta.dirname,'../native/speech');
   const model=join(speechDir,'ggml-small.en-q5_1.bin');
@@ -70,6 +75,7 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
     pose(flip?'flip':'fall');
   }
   const closeSession=()=>{
+    voiceSessions.get(friend)?.abort();
     if(owner===friend)recording?.kill();
     if(!anchor || friend.isDestroyed())return;
     friend.webContents.send('friend:session',null);
@@ -83,6 +89,7 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
     if(anchor){closeSession();return}
     pause();
     if(flight||recoverUntil)settle();
+    voiceSessions.set(friend,new AbortController());
     anchor=friend.getBounds();
     const area=screen.getDisplayMatching(anchor).workArea;
     const width=Math.min(368,area.width);
@@ -280,6 +287,7 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
     ipcMain.removeListener('quick:close',dismiss);
     ipcMain.removeListener('friend:gesture',gesture);
     ipcMain.removeHandler('friend:visible');
+    voiceSessions.get(friend)?.abort();
     if(!friend.isDestroyed())friend.destroy();
     clearInterval(walk);
     stop();

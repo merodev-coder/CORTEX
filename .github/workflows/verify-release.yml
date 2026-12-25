@@ -1,0 +1,46 @@
+name: Verify draft against tested Windows artifacts
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Windows build on main
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Compare all draft binaries to the tested build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" > build.json
+          jq -e '.path == ".github/workflows/windows.yml" and .head_branch == "main" and .event == "push" and .conclusion == "success"' build.json
+          sha=$(jq -r .head_sha build.json)
+          gh run download "$RUN_ID" -n Pixel-Setup-x64 -D tested
+          gh run download "$RUN_ID" -n Pixel-win-x64 -D portable
+          installer=$(find tested -type f -name 'Pixel-Setup-*-x64.exe')
+          name=$(basename "$installer")
+          [[ "$name" =~ ^Pixel-Setup-([0-9]+\.[0-9]+\.[0-9]+)-x64\.exe$ ]]
+          tag="v${BASH_REMATCH[1]}"
+          gh release view "$tag" --json isDraft,targetCommitish,tagName > draft.json
+          jq -e --arg sha "$sha" --arg tag "$tag" '.isDraft and .targetCommitish == $sha and .tagName == $tag' draft.json
+          gh release download "$tag" --dir draft -p "$name" -p Pixel-Setup-x64.exe -p Pixel-win-x64.zip -p SHA256SUMS.txt
+          cmp "$installer" "draft/$name"
+          cmp "$installer" draft/Pixel-Setup-x64.exe
+          cmp "$(find portable -type f -name Pixel-win-x64.zip)" draft/Pixel-win-x64.zip
+          (cd "$(dirname "$installer")" && sha256sum --check "$name.sha256")
+          cd draft
+          sha256sum "$name" Pixel-Setup-x64.exe Pixel-win-x64.zip > computed.txt
+          cmp SHA256SUMS.txt computed.txt
+          echo "Verified build $RUN_ID at $sha"
+          cat computed.txt

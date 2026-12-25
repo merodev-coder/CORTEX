@@ -20,7 +20,7 @@ function Download() {
     <GlassButton size="md" material="tinted" className="download" onClick={()=>dialog.current?.showModal()}><svg viewBox="0 0 22 22" width="23" aria-hidden="true"><path fill="currentColor" d="M0 0h10v10H0zM12 0h10v10H12zM0 12h10v10H0zM12 12h10v10H12z"/></svg>Download for Windows</GlassButton>
     <dialog ref={dialog} aria-label="Windows download"><h2>Pixel for Windows</h2><p role="status">Latest Pixel for Windows x64 · Unsigned preview. Windows may block installation. Close Pixel and run the installer over your current copy.</p>
       <p><GlassButton asChild className="download"><a href={downloadUrl}>Download installer ↓</a></GlassButton></p>
-      <a href={github+'/releases'}>Releases ↗</a> · <a href={github+'#development'}>Setup guide ↗</a>
+      <a href={github+'/releases'}>Releases ↗</a> · <a href={github+'/blob/main/GUIDE.md'}>Setup guide ↗</a>
       <GlassButton onClick={()=>dialog.current?.close()} material="tinted" className="bg-neutral-900 text-white">Close</GlassButton>
     </dialog>
   </>;
@@ -181,10 +181,10 @@ function App() {
       </div>
     </section>
     <section id="shortcuts"><div className="copy"><h2>Click once.<br/><em>Or tap twice.</em></h2>
-      <p>Click Pixel or double-tap Left Alt. Say what you need or type it in your own words. Change the shortcut in Settings.</p>
+      <p>Click Pixel or double-tap Left Alt. Speak in English or type a request. Whisper transcribes your voice on your PC.</p>
 </div></section>
     <section id="files"><div className="copy"><h2>From notes<br/><em>to code.</em></h2>
-      <p>“Create a Launch folder with tasks.txt and budget.csv.” Then ask Pixel to write a function that adds up the costs.</p>
+      <p>“Create a Node.js project named Orbit.” Then say “Open that folder in VS Code.” Both commands work without an AI key.</p>
     </div></section>
     <section id="tasks"><div className="copy"><h2>One idea.<br/><em>Next steps.</em></h2>
       <p>Tell Pixel what you want to build. Save the suggested steps as tasks and pick up where you left off.</p>

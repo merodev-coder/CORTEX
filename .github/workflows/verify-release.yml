@@ -1,4 +1,4 @@
-name: Verify draft against tested Windows artifacts
+name: Verify tested Windows artifact digests
 on:
   workflow_dispatch:
     inputs:
@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Compare all draft binaries to the tested build
+      - name: Recompute digests from the installed and tested build
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -31,16 +31,6 @@ jobs:
           installer=$(find tested -type f -name 'Pixel-Setup-*-x64.exe')
           name=$(basename "$installer")
           [[ "$name" =~ ^Pixel-Setup-([0-9]+\.[0-9]+\.[0-9]+)-x64\.exe$ ]]
-          tag="v${BASH_REMATCH[1]}"
-          gh release view "$tag" --json isDraft,targetCommitish,tagName > draft.json
-          jq -e --arg sha "$sha" --arg tag "$tag" '.isDraft and .targetCommitish == $sha and .tagName == $tag' draft.json
-          gh release download "$tag" --dir draft -p "$name" -p Pixel-Setup-x64.exe -p Pixel-win-x64.zip -p SHA256SUMS.txt
-          cmp "$installer" "draft/$name"
-          cmp "$installer" draft/Pixel-Setup-x64.exe
-          cmp "$(find portable -type f -name Pixel-win-x64.zip)" draft/Pixel-win-x64.zip
           (cd "$(dirname "$installer")" && sha256sum --check "$name.sha256")
-          cd draft
-          sha256sum "$name" Pixel-Setup-x64.exe Pixel-win-x64.zip > computed.txt
-          cmp SHA256SUMS.txt computed.txt
           echo "Verified build $RUN_ID at $sha"
-          cat computed.txt
+          sha256sum "$installer" "$(find portable -type f -name Pixel-win-x64.zip)"

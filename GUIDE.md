@@ -8,17 +8,17 @@ Download the [Windows x64 preview](https://github.com/merodev-coder/PIXEL/releas
 
 After setup, local chat, task storage and workspace tools can run without Wi-Fi or an API key. The desktop backend listens only on this PC. The website is a separate download page and never needs access to desktop data.
 
-## Desktop setup for 0.3.3
+## Desktop setup for 0.4.0
 
 Pixel walks along the bottom of the current monitor and occasionally does a backflip. Drag and release to drop him, or flick to throw. He bounces off screen edges and lands above the taskbar. Windows reduced motion keeps him stationary and skips the bounce.
 
-The public release uses Windows speech recognition. For Pixel Developer, see [Pixel Developer](#pixel-developer). Pixel sends text to the selected chat model after submission. Use **Finish dictation** in chat to keep the transcript, edit it and press Enter. Windows needs a speech language, a default microphone and microphone access for desktop apps.
+The public release bundles Whisper Small English for local transcription. See [voice and workspace setup](#pixel-developer). Pixel sends text to the selected chat model after submission. Use **Finish dictation** in chat to keep the transcript, edit it and press Enter. Windows needs a default microphone and microphone access for desktop apps.
 
 In chat or beside the character, try “Create a folder called Demo and create a file named notes.txt inside it”. Pixel uses the selected workspace or opens the folder picker. Simple commands create empty files locally. Source code and more complex requests may require a model and confirmation.
 
 If an earlier updater fails, close Pixel and run the current Windows installer over the existing installation. Starting with 0.3.2, downloads display progress and retry interrupted transfers. A slow transfer can continue while data arrives.
 
-1. Open Pixel and minimize the main window. Drag the character to reposition it. Click it or double-tap left Alt to listen. Edit the transcript beside Pixel, press Enter to send or Escape to cancel.
+1. Open Pixel and minimize the main window. Drag the character to reposition it. Click it or double-tap left Alt to listen. Pause to submit speech automatically, type to enter a manual request or press Escape to cancel.
 2. In Settings, use a local Ollama model or enter an OpenAI-compatible base URL, model ID and optional API key. External chat sends your prompts and included context to that provider. Reconnect after restarting Pixel. The key stays in memory for the session.
 3. In Files, choose a project folder. In Settings → File access, protect individual files or entire folders. Exclusions override workspace grants. Earlier conversations and attachments remain in history.
 4. Optionally enable quick creation for a workspace. Try “Create a Launch folder with tasks.txt and budget.csv” in the character panel. This simple command works without a model and creates empty files. Use a model to generate content. Source code requires confirmation and never runs automatically.
@@ -77,7 +77,7 @@ Connect the `pixel` Worker to `main` with the repository root (`/`) as the worki
 
 Click the pixel character to speak or drag it anywhere on the desktop. Hide it in Settings. With Pixel open or minimized, double-tap **Left Alt** to speak directly to the character. Pixel takes short walks when idle and pauses near the pointer. Windows reduced motion disables walking. Press Escape to dismiss it. The sidebar toggle remembers your layout across restarts. Settings lets you switch to a mouse side button, a keyboard combination or no trigger. The Alt and mouse triggers still reach the foreground application. A registered keyboard shortcut can override an application shortcut.
 
-The public release uses Windows speech recognition for one phrase. Press Enter to submit in either mode. If Windows cannot hear you, check the default input device and desktop microphone permissions, or type in the field. Try “Open Paint and draw a cat” or type “Create a folder named Notes with ideas.txt and todo.md”. Choose a workspace granted in Files first for folder requests. Paint requires confirmation. New folders ask unless quick creation is enabled. The cat is a fixed pointer drawing on a new canvas. Escape or a focus change interrupts it. The panel supports up to eight new TXT, MD, CSV or JSON files per new folder. It reports partial completion if a write fails.
+In the public Windows 0.4.0 package the companion uses local Whisper transcription and submits after a pause. Check Windows microphone privacy settings if no audio is captured.
 
 ### Use an API without Ollama
 
@@ -85,7 +85,7 @@ Open Settings and enter the base URL of an OpenAI-compatible Chat Completions en
 
 ### Dictation in chat
 
-Choose **Dictate** to capture one phrase using an installed Windows speech recognizer. Keep the window focused. Review the transcript and press **Send** when ready. Recognition requires a compatible Windows language pack and microphone access. Recording stops on cancellation, loss of focus or after 30 seconds.
+Choose **Dictate** to capture one phrase using the bundled English recognizer in the Windows release. Keep the window focused. Review the transcript and press **Send** when ready. Recognition requires a compatible Windows language pack and microphone access. Recording stops on cancellation, loss of focus or after 30 seconds.
 
 Run `Pixel-Setup-<version>-x64.exe` on Windows 10 or 11 x64. Setup installs for your account under `%LOCALAPPDATA%\Programs\Pixel`, creates a Start menu entry and offers a desktop shortcut. Close Pixel before upgrading. Upgrades from CORTEX or Backsol are designed to retain the original installation directory, settings and database. Use Windows Settings → Apps to uninstall. Your local conversations, tasks and settings remain on disk. The development installer is unsigned.
 
@@ -134,7 +134,7 @@ The companion remembers the most recently created folder during the session. Typ
 
 - “Rename that file to groceries” keeps the file extension. “Rename that folder to Weekend” updates the working location for follow-up edits. Existing destinations are protected.
 
-### Windows tools in the developer build
+### Windows tools
 
 These commands run locally without a chat model. Try “Open Notepad” or “Open Visual Studio Code” using a registered Windows app name. Pixel also recognizes “Prave” as Brave in launch requests.
 
@@ -163,14 +163,14 @@ The optional extension records the active local path, document version, focus ti
 
 Esc dismisses the bubble and cancels pending generation for that session. It does not roll back completed writes or guarantee cancellation at the external provider.
 
-The preview runs Whisper Small English on the CPU. The microphone helper streams up to 27 seconds of mono audio in memory. No speech API key is required. Sending the resulting text uses your configured chat provider, which can be external.
+The Windows package runs Whisper Small English on the CPU. The microphone helper streams up to 27 seconds of mono audio in memory. No speech API key is required. Sending the resulting text uses your configured chat provider, which can be external.
 
-To reproduce on Windows x64, stage these files under the ignored `release/speech/` directory.
+Run `npm run package:windows` on Windows x64. The build downloads and verifies the following inputs. To prepopulate the cache, save the archive as `release/whisper.zip` and the model under `release/speech/`.
 
-- From [whisper.cpp v1.8.2](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.8.2), use the x64 CPU archive with SHA-256 `b1514ebc099765e39fa37eb780b92a140a94c86bb0b3b3d98226b38825979732`. Copy `whisper-cli.exe`, `whisper.dll`, `SDL2.dll`, `ggml.dll`, `ggml-base.dll` and `ggml-cpu.dll`.
-- Add [ggml-small.en-q5_1.bin](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en-q5_1.bin). Packaging checks its SHA-256. Include the whisper.cpp and OpenAI Whisper licenses as `whisper-license.txt` and `model-license.txt`.
+- From [whisper.cpp v1.8.2](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.8.2), use the x64 CPU archive with SHA-256 `b1514ebc099765e39fa37eb780b92a140a94c86bb0b3b3d98226b38825979732`. The build extracts the required CPU binaries.
+- Add [ggml-small.en-q5_1.bin](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en-q5_1.bin). Packaging checks its SHA-256. Licenses are copied from `apps/desktop/speech-licenses`.
 
-Run `cmd /c "set PIXEL_DEVELOPER=1&& npm run package:windows"` from the repository root. The installer and checksum appear under `release/windows-*/`. Ordinary packaging continues to use Windows dictation.
+Run `cmd /c "set PIXEL_DEVELOPER=1&& npm run package:windows"` from the repository root. The installer and checksum appear under `release/windows-*/`. The developer profile skips automatic public updates.
 
 ## License
 

@@ -1,5 +1,6 @@
 import {advance,clamp,floor,type Flight} from './physics.js';
 import { app, globalShortcut, ipcMain, BrowserWindow, screen } from 'electron';
+import { existsSync } from 'node:fs';
 import { spawn, execFile, type ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
@@ -14,6 +15,9 @@ let recording: ChildProcess | undefined;
 let busy = false;
 
 export async function registerActivation(window: BrowserWindow, preload:string, html:string) {
+  const speechDir=join(import.meta.dirname,'../native/speech');
+  const model=join(speechDir,'ggml-small.en-q5_1.bin');
+  const whisper=existsSync(model);
   const settings = join(app.getPath('userData'),'activation.txt');
   const position = join(app.getPath('userData'),'character-position.json');
   let owner: BrowserWindow | undefined;
@@ -79,12 +83,12 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
     if(flight||recoverUntil)settle();
     anchor=friend.getBounds();
     const area=screen.getDisplayMatching(anchor).workArea;
-    const left=anchor.x-area.x>area.width/2;
-    const x=left?anchor.x-300:anchor.x;
-    friend.setBounds({x,y:anchor.y,width:392,height:112});
+    const width=Math.min(368,area.width);
+    const x=clamp(anchor.x+46-Math.round(width/2),area.x,area.x+area.width-width);
+    friend.setBounds({x,y:anchor.y-200,width,height:312});
     friend.show();
     friend.focus();
-    friend.webContents.send('friend:session',left?'left':'right');
+    friend.webContents.send('friend:session',String(anchor.x-x));
   };
   friend.on('blur',()=>{if(owner===friend)recording?.kill()});
   const reposition=()=>{
@@ -232,11 +236,26 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
     owner=source;
     return new Promise<string>((resolve,reject)=>{
       if(!friend.isDestroyed())friend.webContents.send('friend:listening',true);
-      recording=execFile(native,['dictate'],{windowsHide:true,timeout:30000,maxBuffer:64000,encoding:'utf8'},(error,result)=>{
+      const complete=(message:string,text='')=>{
         recording=undefined;owner=undefined;
         if(!friend.isDestroyed())friend.webContents.send('friend:listening',false);
-        if (error) reject(new Error(error.code===3?'Speech language missing':error.code===4?'Microphone unavailable':'Dictation stopped'));
-        else resolve(result.trim().slice(0,16000));
+        if(message)reject(new Error(message));
+        else resolve(text.trim().slice(0,16000));
+      };
+      recording=execFile(native,[whisper?'capture':'dictate'],{windowsHide:true,timeout:32000,maxBuffer:1048576,encoding:'buffer'},(error,audio)=>{
+        if(error)return complete(error.code===3?'Speech language missing':error.code===4?'Microphone unavailable':'Dictation stopped');
+        if(!whisper || !audio.length)return complete('',audio.toString('utf8'));
+        if(source.isDestroyed()||!source.isFocused())return complete('Dictation stopped');
+        source.webContents.send('voice:level',-1);
+        recording=execFile(join(speechDir,'whisper-cli.exe'),['-m',model,'-l','en','-t','4','-of','pixel','-f','-'],
+          {cwd:speechDir,windowsHide:true,timeout:90000,maxBuffer:1048576,encoding:'utf8'},(err,output)=>{
+            if(err)return complete('Local transcription failed');
+            const words=output.split(/\r?\n/).map(line=>line.replace(/^\[[\d:.]+ --> [\d:.]+\]\s*/,'').trim())
+              .filter(line=>line && !/^\[.*\]$/.test(line)).join(' ');
+            complete('',words);
+          });
+        recording.stdin?.on('error',()=>undefined);
+        recording.stdin?.end(audio);
       });
       recording.stdin?.on('error',()=>undefined);
       if (recording.stderr) createInterface({input:recording.stderr}).on('line',line=>{
@@ -247,7 +266,7 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
     });
   });
   ipcMain.handle('voice:finish',event=>{
-    if(owner?.webContents===event.sender)recording?.stdin?.end('finish\n');
+    if(owner?.webContents===event.sender && !recording?.stdin?.writableEnded)recording?.stdin?.end('finish\n');
   });
   ipcMain.handle('voice:stop',event=>{if(owner?.webContents===event.sender)recording?.kill()});
   window.on('blur',()=>{if(owner===window)recording?.kill()});

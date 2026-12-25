@@ -96,15 +96,24 @@ body.character .pet{border:0!important;outline:none!important}
 .update-notice{display:flex;align-items:center;gap:12px;color:#f6f3e9;font-size:14px;flex-wrap:wrap}
 .update-notice button{white-space:nowrap}
 .companion{display:flex;align-items:center;height:112px}
-.companion.right{flex-direction:row-reverse}
+.companion.speaking{position:fixed;inset:0;height:100vh;display:block}
+.speaking .actor{position:absolute;top:200px;left:var(--offset)}
 .actor{position:relative;display:grid;place-items:center;width:92px;height:112px;flex:none}
 .actor .sprite,.actor .pet{grid-area:1/1}
 .actor .sprite{position:absolute;pointer-events:none;z-index:3}
 body.character .actor .pet{opacity:0!important}
 .actor:has(:focus-visible)::after{content:"";position:absolute;bottom:5px;background:#fff;width:28px;height:2px;box-shadow:0 1px 3px #16183b}
-.caption{display:grid;width:300px;padding:0 6px;gap:3px;max-height:110px;overflow-y:auto;scrollbar-width:none}
-.caption output{white-space:pre-wrap;overflow-wrap:anywhere;color:white;text-shadow:0 1px 3px #000,0 0 5px #16183b,0 0 2px #000;font:600 14px/18px 'Inter Variable',sans-serif;max-height:55px;overflow:auto}
-.caption [data-glass-host],.settings-view [data-glass-host]:has(input){background:#171933ed!important;color:white!important;border:0!important}
+.caption{position:absolute;bottom:104px;left:10px;right:10px;display:grid;gap:8px;padding:14px 16px;
+  background:linear-gradient(148deg,#34385cfa,#16183bf7 78%);color:#fff;border-radius:23px;
+  box-shadow:inset 0 1px #ffffff40,0 5px 10px #10133433;max-height:194px}
+.caption:after{content:"";position:absolute;bottom:-7px;left:calc(var(--offset) + 29px);width:15px;height:15px;background:#16183b;transform:rotate(45deg)}
+.caption output{overflow-wrap:anywhere;white-space:pre-wrap;overflow:auto;font:550 14px/19px 'Inter Variable',sans-serif;color:#edf0ff;max-height:72px;min-height:19px}
+.caption .strings{position:absolute;top:10px;right:14px;height:28px;width:95px;pointer-events:none}
+.caption textarea{display:block;width:100%;padding:8px 10px;resize:none;outline:none;border:none;color:white;font:500 16px/21px 'Inter Variable',sans-serif;background:#10122e9e;border-radius:12px}
+.caption textarea:focus-visible{box-shadow:inset 0 -2px #dcf64c}
+.caption textarea::placeholder{color:#bdc3df}
+.caption:has([role=combobox]) output{max-height:32px}
+.settings-view [data-glass-host]:has(input){background:#171933ed!important;color:white!important;border:0!important}
 .caption input,.desktop-shell .settings-view input,.desktop-shell .composer textarea{outline:none!important;box-shadow:none!important;color:#fff!important;-webkit-text-fill-color:white}
 .caption input::placeholder,.desktop-shell .settings-view input::placeholder,.desktop-shell .composer textarea::placeholder{color:#d6daf5!important;-webkit-text-fill-color:#d6daf5;opacity:.9}
 .settings-view [data-glass-host]:has(input:focus-visible),.composer:has(textarea:focus-visible),.caption [data-glass-host]:has(input:focus-visible){box-shadow:inset 0 -2px #b8c4ff!important}

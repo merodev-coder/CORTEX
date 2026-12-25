@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {GlassButton} from '../../../../visuals/controls/glass-button';
 
-export type ReleaseInfo={current:string; version?:string; installed:boolean};
+export type ReleaseInfo={current:string; developer?:boolean; version?:string; installed:boolean};
 
 export function Updates({settings,blocked}:{settings:boolean;blocked:boolean}){
   const [release,setRelease]=useState<ReleaseInfo>();
@@ -48,6 +48,7 @@ export function Updates({settings,blocked}:{settings:boolean;blocked:boolean}){
     } finally {locked.current=false}
   }
   if(!settings && !release?.version)return null;
+  if(release?.developer)return <div className="update-notice">Developer build · Whisper Small English</div>;
   const busy=phase==='checking'||phase==='downloading';
   const pending=!!release?.version;
   const wait=pending && release?.installed && blocked;

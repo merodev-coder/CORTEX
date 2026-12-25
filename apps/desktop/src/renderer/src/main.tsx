@@ -913,7 +913,7 @@ function App() {
             {(listening || (!messages.length && view==='chat')) && <div className="voice-stage">
               {!listening&&<PixelSprite/>}
               {listening&&<VoiceStrings level={levels.at(-1)??0} live={listening}/>}
-              <h2>{listening?'Listening…':'What’s on your mind?'}</h2>
+              <h2>{listening?(levels.at(-1)===-1?'Transcribing…':'Listening…'):'What’s on your mind?'}</h2>
               {listening&&<p>Review your words before sending.</p>}
             </div>}
             {messages.map((message) => <article className={`message ${message.role}`} key={message.id}><span className="message-role">{message.role === 'assistant' ? 'Pixel' : 'YOU'}</span><p>{message.content}</p>{message.attachments?.map((attachment, index) => <div className="message-attachment" key={`${attachment.name}-${index}`}><span>LOCAL FILE</span><b>{attachment.name}</b></div>)}</article>)}

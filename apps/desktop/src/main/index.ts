@@ -424,7 +424,8 @@ function isAllowedRendererNavigation(url: string): boolean {
 }
 
 // Preserve grants and shortcut preferences from the original Windows release.
-if(app.isPackaged)app.setPath('userData',join(app.getPath('appData'),'CORTEX'));
+const developerBuild=app.isPackaged && app.getName()==='Pixel Developer';
+if(app.isPackaged)app.setPath('userData',join(app.getPath('appData'),developerBuild?'Pixel Developer':'CORTEX'));
 if (!app.requestSingleInstanceLock()) app.quit();
 else app.whenReady().then(async () => {
   app.on('second-instance',()=>{
@@ -435,7 +436,8 @@ else app.whenReady().then(async () => {
   });
   if (app.isPackaged) {
     const backend = utilityProcess.fork(join(app.getAppPath(),'backend/dist/main.js'),[],{
-      serviceName:'Pixel local backend', env:{...process.env,PORT:'0'}
+      serviceName:'Pixel local backend', env:{...process.env,PORT:'0',
+        ...(developerBuild?{CORTEX_DATABASE_PATH:join(app.getPath('userData'),'developer.sqlite')}:{})}
     });
     // Only talk to this launch's backend, even during an immediate restart.
     let quitting = false;

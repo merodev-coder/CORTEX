@@ -40,6 +40,10 @@ async function bytes(url:string, limit:number) {
 
 export function registerUpdates(window:BrowserWindow) {
   const current=app.getVersion();
+  if(app.getName()==='Pixel Developer'){
+    ipcMain.handle('pixel:update',()=>({current,developer:true,installed:false}));
+    return;
+  }
   const cache=join(app.getPath('userData'),'updates');
   const installDir=dirname(process.execPath);
   let available:Update|null=null;

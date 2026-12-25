@@ -1,5 +1,5 @@
 import type {Status} from './Companion';
-import {GlassInput} from '../../../../visuals/controls/glass-input';
+import {VoiceStrings} from './VoiceStrings';
 import {GlassSelect} from '../../../../visuals/controls/glass-select';
 import {GlassButton} from '../../../../visuals/controls/glass-button';
 import {useEffect,useRef,useState} from 'react';
@@ -31,7 +31,7 @@ export function Friend(){
     setPose('idle');
     window.cortex.gesture(mode);
   }
-  return <div className={'companion '+(side??'')}>
+  return <div className={'companion '+(side?'speaking':'')} style={{'--offset':(Number(side)||0)+'px'} as React.CSSProperties}>
     {side&&<Caption/>}
     <div className="actor" data-motion={motion}>
     <PixelSprite pose={listening?'listen':pose}/>
@@ -59,6 +59,7 @@ export function Friend(){
 }
 
 function Caption(){
+  const [level,meter]=useState(0);
   const [text,edit]=useState('');
   const [note,report]=useState('Listening…');
   const [result,answer]=useState('');
@@ -71,13 +72,18 @@ function Caption(){
   const typed=useRef(false);
   const sending=useRef(false);
   useEffect(()=>{
+    const off=window.cortex.onLevel(value=>{
+      if(typed.current)return;
+      meter(value);
+      if(value===-1)report('Transcribing on this PC…');
+    });
     const close=(e:KeyboardEvent)=>{if(e.key==='Escape')window.cortex.dismiss()};
     window.addEventListener('keydown',close);
     void window.cortex.listWorkspaces().then(items=>{
       list(items);if(items.length===1)choose(items[0].id);
     });
     function start(){
-      input.current?.querySelector('input')?.focus();
+      input.current?.querySelector('textarea')?.focus();
       speech.current=window.cortex.dictate().then(words=>{
         if(!typed.current && !cancelled.current){
           edit(words);
@@ -90,7 +96,7 @@ function Caption(){
       }).finally(()=>{speech.current=null});
     }
     if(document.hasFocus())start();else window.addEventListener('focus',start,{once:true});
-    return ()=>{cancelled.current=true;window.removeEventListener('keydown',close);window.removeEventListener('focus',start)};
+    return ()=>{off();cancelled.current=true;window.removeEventListener('keydown',close);window.removeEventListener('focus',start)};
   },[]);
   async function send(){
     if(sending.current)return;
@@ -101,7 +107,8 @@ function Caption(){
       const pending=speech.current;
       if(pending && !typed.current){
         await window.cortex.finishVoice();
-        phrase=(await pending).trim();
+        await pending;
+        return;
       }
       if(!phrase||cancelled.current)return;
       if(phrase.length>2000){report('Shorten your request to 2,000 characters.');return}
@@ -118,10 +125,13 @@ function Caption(){
   }
   return <form className="caption" ref={input} onSubmit={e=>{e.preventDefault();void send()}}>
     <output role="status">{note||result}</output>
-    <GlassInput className="w-full" aria-label="Request for Pixel" placeholder="Speak or type…" maxLength={2000}
-      value={text} readOnly={waiting} onValueChange={value=>{
+    {note==='Listening…'&&<VoiceStrings live level={level}/>}
+    <textarea rows={2} onKeyDown={e=>{
+        if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send()}
+      }} aria-label="Request for Pixel" placeholder="Speak or type…" maxLength={2000}
+      value={text} readOnly={waiting} onChange={e=>{
         if(!typed.current&&speech.current)void window.cortex.stopVoice();
-        typed.current=true;edit(value);report('Enter to send · Esc to close');
+        typed.current=true;edit(e.target.value);report('Enter to send · Esc to close');
       }}/>
     {folders.length>1&&<GlassSelect label="Folder" placeholder="Choose folder" value={folder}
       options={folders.map(f=>({label:f.name,value:f.id}))} onValueChange={choose}/>}

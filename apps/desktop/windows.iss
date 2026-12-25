@@ -1,12 +1,21 @@
+#ifdef Developer
+#define Title "Pixel Developer"
+#else
+#define Title "Pixel"
+#endif
 [Setup]
+#ifdef Developer
+AppId=merodev-coder.PixelDeveloper
+#else
 AppId=merodev-coder.CORTEX
-AppName=Pixel
+#endif
+AppName={#Title}
 AppVersion={#AppVersion}
 AppPublisher=merodev-coder
 AppPublisherURL=https://github.com/merodev-coder/PIXEL
 VersionInfoVersion={#AppVersion}.0
-DefaultDirName={localappdata}\Programs\Pixel
-DefaultGroupName=Pixel
+DefaultDirName={localappdata}\Programs\{#Title}
+DefaultGroupName={#Title}
 DisableProgramGroupPage=yes
 AllowNoIcons=yes
 PrivilegesRequired=lowest
@@ -16,18 +25,26 @@ MinVersion=10.0
 WizardStyle=modern
 SetupIconFile=out\native\friend.ico
 UninstallDisplayIcon={app}\Pixel.exe
+#ifdef Developer
+OutputBaseFilename=Pixel-Developer-Setup-x64
+Compression=zip/1
+#else
 OutputBaseFilename=Pixel-Setup-{#AppVersion}-x64
 Compression=lzma2/fast
 SolidCompression=yes
+#endif
 RestartApplications=no
+#ifndef Developer
 CloseApplicationsFilter=CORTEX.exe,Backsol.exe,Pixel.exe,WindowsInput.exe
 
+#endif
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [Files]
 Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+#ifndef Developer
 [InstallDelete]
 Type: files; Name: "{app}\Backsol.exe"
 Type: files; Name: "{userprograms}\Backsol\Backsol.lnk"
@@ -36,12 +53,13 @@ Type: files; Name: "{app}\CORTEX.exe"
 Type: files; Name: "{userprograms}\CORTEX\CORTEX.lnk"
 Type: files; Name: "{userdesktop}\CORTEX.lnk"
 
+#endif
 [Icons]
-Name: "{group}\Pixel"; Filename: "{app}\Pixel.exe"; WorkingDir: "{app}"
-Name: "{userdesktop}\Pixel"; Filename: "{app}\Pixel.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\{#Title}"; Filename: "{app}\Pixel.exe"; WorkingDir: "{app}"
+Name: "{userdesktop}\{#Title}"; Filename: "{app}\Pixel.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Pixel.exe"; Description: "{cm:LaunchProgram,Pixel}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Pixel.exe"; Description: "{cm:LaunchProgram,{#Title}}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\Pixel.exe"; WorkingDir: "{app}"; Flags: nowait skipifnotsilent; Check: IsPixelUpdate
 
 [Code]

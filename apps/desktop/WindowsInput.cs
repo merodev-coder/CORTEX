@@ -13,6 +13,7 @@ class WindowsInput {
         Console.OutputEncoding = new UTF8Encoding(false);
         if (args.Length != 1) return 2;
         try {
+            if (args[0] == "capture") return Microphone.Capture();
             if (args[0] == "cat") return PaintCat.Run();
             if (args[0] == "dictate") {
                 var installed = SpeechRecognitionEngine.InstalledRecognizers();

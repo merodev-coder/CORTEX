@@ -123,6 +123,19 @@ The **Tasks** page also lets you create and manually track tasks with state tran
 - [Design rules](DESIGN_RULES.md)
 - [Agent instructions](AGENTS.md)
 
+## Private Windows speech preview
+
+Pixel Developer installs alongside Pixel with separate settings, folder permissions and conversation storage. It skips public app updates. Exit the regular app before trying shared shortcuts. Click the character, speak English and pause for about 1.4 seconds. Enter during recording ends the clip. Review the text above Pixel, then press Enter to send or Esc to cancel. Shift+Enter inserts a line break.
+
+The preview runs Whisper Small English on the CPU. The microphone helper streams up to 27 seconds of mono audio in memory. No speech API key is required. Sending the resulting text uses your configured chat provider, which can be external.
+
+To reproduce on Windows x64, stage these files under the ignored `release/speech/` directory.
+
+- From [whisper.cpp v1.8.2](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.8.2), use the x64 CPU archive with SHA-256 `b1514ebc099765e39fa37eb780b92a140a94c86bb0b3b3d98226b38825979732`. Copy `whisper-cli.exe`, `whisper.dll`, `SDL2.dll`, `ggml.dll`, `ggml-base.dll` and `ggml-cpu.dll`.
+- Add [ggml-small.en-q5_1.bin](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en-q5_1.bin). Packaging checks its SHA-256. Include the whisper.cpp and OpenAI Whisper licenses as `whisper-license.txt` and `model-license.txt`.
+
+Run `cmd /c "set PIXEL_DEVELOPER=1&& npm run package:windows"` from the repository root. The installer and checksum appear under `release/windows-*/`. Ordinary packaging continues to use Windows dictation.
+
 ## License
 
 License terms have not been selected yet.

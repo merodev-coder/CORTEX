@@ -121,17 +121,41 @@ body.character .actor .pet{opacity:0!important}
   .actor .animated-pixel{translate:0 14px}
   .actor[data-motion=flip] .animated-pixel{animation:backflip .68s ease-in-out}
   .actor[data-motion=fall] .animated-pixel{transform:rotate(-12deg)}
-  .actor[data-motion=recover] .animated-pixel{animation:stand-up .9s ease-out;transform-origin:50% 91%}
+  .actor:is([data-motion=recover],[data-motion=dizzy]) .animated-pixel{animation:stand-up .36s ease-out;transform-origin:50% 91%}
+  .actor[data-motion=dizzy] .animated-pixel{background-image:none}
+  .actor[data-motion=dizzy] .animated-pixel::before,.actor[data-motion=dizzy] .animated-pixel::after{
+    content:"";position:absolute;inset:0;background-image:url('../../../../visuals/pixel/pixel.png');
+    background-position:inherit;background-size:inherit;image-rendering:pixelated
+  }
+  .actor[data-motion=dizzy] .animated-pixel::before{
+    clip-path:inset(0 0 40%);transform-origin:50% 58%;animation:head-shake .32s .35s ease-in-out 3
+  }
+  .actor[data-motion=dizzy] .animated-pixel::after{clip-path:inset(60% 0 0)}
+  @keyframes head-shake{
+    25%{transform:translateX(-4px) rotate(-10deg)}
+    75%{transform:translateX(4px) rotate(10deg)}
+  }
+  .dizzy-stars{position:absolute;pointer-events:none;inset:12px 0 auto;height:16px;z-index:4;animation:halo 1.5s both}
+  .dizzy-stars i{position:absolute;left:41px;top:2px;width:10px;height:10px;background:#dcf64c;
+    clip-path:polygon(40% 0,60% 0,60% 30%,100% 30%,100% 60%,60% 60%,60% 100%,40% 100%,40% 60%,0 60%,0 30%,40% 30%);
+    animation:orbit .96s linear infinite}
+  .dizzy-stars i:nth-child(2){animation-delay:-.32s;background:#f6f3e9}
+  .dizzy-stars i:nth-child(3){animation-delay:-.64s}
+  @keyframes halo{0%,16%,100%{opacity:0}26%,82%{opacity:1}}
+  @keyframes orbit{
+    0%,100%{transform:translate(-30px,0)}
+    25%{transform:translate(0,-7px) scale(.7)}
+    50%{transform:translate(30px,0)}
+    75%{transform:translate(0,7px) scale(1.25)}
+  }
   @keyframes backflip{
     0%{transform:rotate(0)}
     45%{transform:rotate(-160deg) scale(.82)}
     100%{transform:rotate(-360deg)}
   }
   @keyframes stand-up{
-    0%,12%{transform:scale(1.12,.54) rotate(-9deg)}
-    34%{transform:scale(.94,1.08)}
-    49%,73%{transform:rotate(-9deg)}
-    61%,85%{transform:rotate(8deg)}
+    0%,25%{transform:scale(1.12,.54)}
+    65%{transform:scale(.94,1.08)}
     100%{transform:none}
   }
 }

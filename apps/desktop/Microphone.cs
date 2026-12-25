@@ -60,9 +60,9 @@ static class Microphone {
                 Console.Error.WriteLine(Math.Min(100,(int)(rms/45)));
                 if(rms>180){voiced++;silent=0;}else silent++;
                 frame++;
-                if(finish || (voiced>=2 && silent>=14) || (voiced<2 && frame>=120))break;
+                if(finish || (voiced>=2 && silent>=9) || (voiced<2 && frame>=120))break;
             }
-            if(voiced<2 && !finish)return 0;
+            if(voiced<2)return 0;
             var audio=new byte[frame*Samples*2];
             Marshal.Copy(pcm,audio,0,audio.Length);
             using(var output=new BinaryWriter(Console.OpenStandardOutput())){

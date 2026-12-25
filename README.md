@@ -125,7 +125,15 @@ The **Tasks** page also lets you create and manually track tasks with state tran
 
 ## Private Windows speech preview
 
-Pixel Developer installs alongside Pixel with separate settings, folder permissions and conversation storage. It skips public app updates. Exit the regular app before trying shared shortcuts. Click the character, speak English and pause for about 1.4 seconds. Enter during recording ends the clip. Review the text above Pixel, then press Enter to send or Esc to cancel. Shift+Enter inserts a line break.
+Pixel Developer installs alongside Pixel with separate settings, folder permissions and conversation storage. It skips public app updates. Exit the regular app before trying shared shortcuts. Click the character and speak English. Press Enter once to finish, transcribe and send. To review first, pause for about 0.9 seconds and wait for the transcript. Esc closes the bubble.
+
+On first launch, choose **Allow personal folders** to grant access to your Windows profile and the personal libraries listed in the prompt. App data, selected credential directories and your protected paths are excluded. Settings → File access lets you disable this grant, protect additional files or folders, and require prompts. Separately granted workspaces retain their own permissions.
+
+- “Create a folder named hi on my Desktop” uses the Windows Desktop location.
+- “Create a file named script.js in the hi folder and put some JavaScript code in it” asks the configured model for text. Pixel writes it locally. New files cannot overwrite existing ones. Explicit edit requests replace the whole file and do not send its old contents to the model. Review code before running it.
+- “Open Brave and search YouTube for piano lessons” uses a standard Windows Brave installation. “Open YouTube” uses your default browser. These commands work without an AI key.
+
+The companion remembers the most recently created folder during the session. Type the location explicitly to override it. Pixel supports specific commands and does not run arbitrary model-generated shell instructions.
 
 The preview runs Whisper Small English on the CPU. The microphone helper streams up to 27 seconds of mono audio in memory. No speech API key is required. Sending the resulting text uses your configured chat provider, which can be external.
 

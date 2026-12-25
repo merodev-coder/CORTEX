@@ -19,9 +19,9 @@ export function Friend(){
   },[]);
   useEffect(()=>window.cortex.onFriend((channel,value)=>{
     if(channel==='session')setSide(value);
-    else if(value==='flip'||value==='fall'||value==='recover'){
+    else if(value==='flip'||value==='fall'||value==='recover'||value==='dizzy'){
       animate(value);
-      setPose(value==='recover'?'blink':'cheer');
+      setPose(value==='recover'||value==='dizzy'?'blink':'cheer');
     }else {animate('');setPose(value as Pose)}
   }),[]);
   const start=useRef<number|null>(null);
@@ -35,6 +35,7 @@ export function Friend(){
     {side&&<Caption/>}
     <div className="actor" data-motion={motion}>
     <PixelSprite pose={listening?'listen':pose}/>
+    {motion==='dizzy'&&<div className="dizzy-stars" aria-hidden="true"><i/><i/><i/></div>}
     <GlassButton className="pet" aria-label="Talk to your companion" pull={false}
     onPointerEnter={()=>{window.cortex.gesture("still");if(!motion)setPose("wave")}}
     onPointerLeave={()=>{if(!motion&&start.current===null)setPose('idle')}}
@@ -80,7 +81,7 @@ function Caption(){
     const close=(e:KeyboardEvent)=>{if(e.key==='Escape')window.cortex.dismiss()};
     window.addEventListener('keydown',close);
     void window.cortex.listWorkspaces().then(items=>{
-      list(items);if(items.length===1)choose(items[0].id);
+      list(items);
     });
     function start(){
       input.current?.querySelector('textarea')?.focus();
@@ -107,8 +108,7 @@ function Caption(){
       const pending=speech.current;
       if(pending && !typed.current){
         await window.cortex.finishVoice();
-        await pending;
-        return;
+        phrase=(await pending).trim();
       }
       if(!phrase||cancelled.current)return;
       if(phrase.length>2000){report('Shorten your request to 2,000 characters.');return}
@@ -127,13 +127,13 @@ function Caption(){
     <output role="status">{note||result}</output>
     {note==='Listening…'&&<VoiceStrings live level={level}/>}
     <textarea rows={2} onKeyDown={e=>{
-        if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send()}
+        if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();if(!e.repeat)void send()}
       }} aria-label="Request for Pixel" placeholder="Speak or type…" maxLength={2000}
       value={text} readOnly={waiting} onChange={e=>{
         if(!typed.current&&speech.current)void window.cortex.stopVoice();
         typed.current=true;edit(e.target.value);report('Enter to send · Esc to close');
       }}/>
-    {folders.length>1&&<GlassSelect label="Folder" placeholder="Choose folder" value={folder}
+    {folders.length>1&&<GlassSelect label="Folder" placeholder="Automatic location" value={folder}
       options={folders.map(f=>({label:f.name,value:f.id}))} onValueChange={choose}/>}
   </form>
 }

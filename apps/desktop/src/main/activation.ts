@@ -52,6 +52,7 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
     restUntil=Date.now()+8000+Math.random()*9000;
   };
   let flight:Flight|undefined;
+  let hardLanding=false;
   let tick=0, steps=0, recoverUntil=0;
   const pose=(value:string)=>friend.webContents.send('friend:pose',value);
   function settle(){
@@ -63,6 +64,7 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
   function launch(vx:number,vy:number,flip=false){
     const {x,y}=friend.getBounds();
     if(reducedMotion){settle();return}
+    hardLanding=!flip&&floor(screen.getDisplayMatching(friend.getBounds()).workArea)-y>145;
     flight={x,y,vx:clamp(vx,-1500,1500),vy:clamp(vy,-1200,950),bounced:false};
     tick=performance.now();
     pose(flip?'flip':'fall');
@@ -161,8 +163,8 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
       if(done){
         flight=undefined;
         pause();
-        recoverUntil=Date.now()+950;
-        pose('recover');
+        recoverUntil=Date.now()+(hardLanding?1500:950);
+        pose(hardLanding?'dizzy':'recover');
         void writeFile(position,JSON.stringify({x,y})).catch(()=>undefined);
       }
       return;
@@ -247,7 +249,9 @@ export async function registerActivation(window: BrowserWindow, preload:string, 
         if(!whisper || !audio.length)return complete('',audio.toString('utf8'));
         if(source.isDestroyed()||!source.isFocused())return complete('Dictation stopped');
         source.webContents.send('voice:level',-1);
-        recording=execFile(join(speechDir,'whisper-cli.exe'),['-m',model,'-l','en','-t','4','-of','pixel','-f','-'],
+        // 20 ms encoder frames with three seconds of padding for speech boundaries.
+        const context=Math.min(1500,Math.max(512,Math.ceil(audio.length/640)+150));
+        recording=execFile(join(speechDir,'whisper-cli.exe'),['-m',model,'-l','en','-t','4','-bs','1','-bo','1','-nf','-ac',String(context),'-of','pixel','-f','-'],
           {cwd:speechDir,windowsHide:true,timeout:90000,maxBuffer:1048576,encoding:'utf8'},(err,output)=>{
             if(err)return complete('Local transcription failed');
             const words=output.split(/\r?\n/).map(line=>line.replace(/^\[[\d:.]+ --> [\d:.]+\]\s*/,'').trim())

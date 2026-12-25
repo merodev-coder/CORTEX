@@ -1,6 +1,7 @@
 import { registerActivation } from './activation.js';
 import { registerUpdates } from './updates.js';
 import { registerActions } from './actions.js';
+import { personalAccess } from './personal.js';
 import { app, BrowserWindow, dialog, ipcMain, session, shell, utilityProcess } from 'electron';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -285,7 +286,7 @@ function registerBackendHandlers(workspaces: WorkspaceFileService, inspections: 
     if (!parsed.success) throw new Error('Invalid file proposal');
     const grant = workspaces.listWorkspaces().find((item) => item.id === parsed.data.id);
     if (!grant) throw new Error('Workspace is not granted');
-    const confirmation = await dialog.showMessageBox({
+    const confirmation = grant.personal&&grant.quickCreate?{response:1}:await dialog.showMessageBox({
       type: 'warning', title: 'Create proposed file?',
       message: `Create “${parsed.data.path}” in ${grant.name}?`,
       detail: 'Pixel will create a new file with the reviewed contents. Existing files will not be overwritten.',
@@ -363,15 +364,20 @@ async function createWindow(workspaces: WorkspaceFileService): Promise<void> {
     },
   });
 
+  if(developerBuild&&!workspaces.askedPersonal)await personalAccess(window,workspaces);
   ipcMain.handle('access:settings', async (event, input: unknown) => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) throw new Error('Open Settings');
     const action = z.discriminatedUnion('type', [
       z.object({type:z.literal('list')}),
+      z.object({type:z.literal('personal'),enabled:z.boolean()}),
       z.object({type:z.enum(['file','folder'])}),
       z.object({type:z.literal('restore'),path:z.string()}),
       z.object({type:z.literal('quick'),id:z.string().uuid(),enabled:z.boolean()})
     ]).parse(input);
-    if (action.type === 'file' || action.type === 'folder') {
+    if(action.type==='personal'&&developerBuild){
+      if(action.enabled)await personalAccess(window,workspaces);
+      else await workspaces.setPersonal([]);
+    } else if (action.type === 'file' || action.type === 'folder') {
       const result = await dialog.showOpenDialog(window, {
         title: 'Protect from Pixel',
         properties: [action.type === 'file' ? 'openFile' : 'openDirectory','multiSelections']
@@ -388,7 +394,7 @@ async function createWindow(workspaces: WorkspaceFileService): Promise<void> {
         detail:root+'\nPixel may create new folders with up to eight text files from voice or typed requests, including AI suggestions, without asking again. Existing files cannot be overwritten.'
       })).response === 1) await workspaces.setQuickCreate(action.id,action.enabled);
     }
-    return {grants:workspaces.listWorkspaces(), protectedPaths:workspaces.protections()};
+    return {grants:workspaces.listWorkspaces(), protectedPaths:workspaces.protections(),developer:developerBuild};
   });
   window.once('closed',()=>ipcMain.removeHandler('access:settings'));
   registerUpdates(window);
@@ -476,7 +482,8 @@ else app.whenReady().then(async () => {
     });
   });
   const workspaces = new WorkspaceFileService(join(app.getPath('userData'), 'workspace-grants.json'),
-    [app.getPath('userData'),getPixelDataDirectory(),...(app.isPackaged?[join(process.execPath,'..')]:[])]);
+    [app.getPath('userData'),getPixelDataDirectory(),...(app.isPackaged?[join(process.execPath,'..')]:[]),
+      ...(developerBuild?['AppData','.ssh','.aws','.gnupg','.codex'].map(name=>join(app.getPath('home'),name)):[])]);
   try { await workspaces.initialize(); }
   catch {
     dialog.showErrorBox('Pixel cannot load file permissions','Check the permissions file in '+app.getPath('userData')+'. Pixel stopped to keep protected files inaccessible.');

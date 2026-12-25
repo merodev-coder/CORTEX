@@ -1,5 +1,5 @@
 import {Friend} from './Friend';
-import {isFolderRequest} from '../../folder-request';
+import {actionRequest} from '../../commands';
 import {Updates,type ReleaseInfo} from './Updates';
 import {PixelSprite} from './PixelSprite';
 import {Access, type Change, type Policy} from './Access';
@@ -119,6 +119,7 @@ function App() {
   const [inspectionTarget,setInspectionTarget] = useState('');
   const composer = React.useRef<HTMLTextAreaElement>(null);
   const cancelledVoice = React.useRef(false);
+  const sendOnFinish = React.useRef(false);
   useEffect(()=>window.cortex.onActivate(()=>{
     setView('chat');
     requestAnimationFrame(()=>composer.current?.focus());
@@ -132,15 +133,19 @@ function App() {
   async function dictate(){
     if(listening){await window.cortex.finishVoice();return;}
     cancelledVoice.current=false;
+    sendOnFinish.current=false;
     setLevels([]);
     setListening(true);
+    requestAnimationFrame(()=>composer.current?.focus());
     setError(null);
     try {
       const transcript=await window.cortex.dictate();
       if(cancelledVoice.current)return;
       if(!transcript)setError('No speech detected. Check the default microphone or press Win + H in the message field.');
       else {
-        setDraft(previous=>(previous+' '+transcript).trim().slice(0,16000));
+        const words=((composer.current?.value??draft)+' '+transcript).trim().slice(0,16000);
+        setDraft(words);
+        if(sendOnFinish.current)await submitText(words);
         requestAnimationFrame(()=>composer.current?.focus());
       }
     } catch (reason) {
@@ -575,21 +580,25 @@ function App() {
 
   const sendMessage = async (event: React.FormEvent) => {
     event.preventDefault();
-    if(executing||listening||generating||planning||proposingFile)return;
+    if(listening){sendOnFinish.current=true;await window.cortex.finishVoice();return}
+    if(executing||generating||planning||proposingFile)return;
+    await submitText(draft);
+  };
+  const submitText=async(draft:string)=>{
     setOperation('');
-    if(isFolderRequest(draft)){
-      if(pendingAttachment){setError('Remove the attachment before creating a folder.');return}
+    if(actionRequest(draft)){
+      if(pendingAttachment){setError('Remove the attachment before running an action.');return}
       setExecuting(true);
       setError(null);
       try{
         const reply=await window.cortex.quickAsk({text:draft,workspace:workspaceId,model:ollama?.running?selectedModel:''});
         setOperation(reply);
-        if(reply.startsWith('Created '))setDraft('');
+        if(/^(Created|Updated|Opened) /.test(reply))setDraft('');
         const folders=await window.cortex.listWorkspaces();
         setWorkspaces(folders);
         const target=workspaceId??(folders.length===1?folders[0].id:null);
         if(target&&!openFilePath)await loadWorkspaceDirectory(target,workspaceId?workspacePath:'');
-      }catch{setError('Could not complete the folder request. Check your folder permissions and model.')}
+      }catch{setError('Could not complete the desktop action. Check your folder permissions and model.')}
       finally{setExecuting(false)}
       return;
     }
@@ -919,7 +928,7 @@ function App() {
             {messages.map((message) => <article className={`message ${message.role}`} key={message.id}><span className="message-role">{message.role === 'assistant' ? 'Pixel' : 'YOU'}</span><p>{message.content}</p>{message.attachments?.map((attachment, index) => <div className="message-attachment" key={`${attachment.name}-${index}`}><span>LOCAL FILE</span><b>{attachment.name}</b></div>)}</article>)}
             {generating && <div className="thinking"><i /><i /><i /> Thinking locally…</div>}
           </div>
-          <div className="composer-area">{pendingAttachment && <div className="pending-attachment"><span>FILE CONTEXT</span><b>{pendingAttachment.name}</b><GlassButton size="sm" type="button" onClick={() => setPendingAttachment(null)}>Remove</GlassButton></div>}<form className="composer" onSubmit={(event) => void sendMessage(event)}><textarea ref={composer} maxLength={16000} aria-label="Message Pixel" placeholder={ollama?.running ? 'Ask anything…' : 'Choose AI in Settings'} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} disabled={executing || generating || planning || proposingFile} rows={2} /><GlassButton size="sm" type="button" className="microphone" aria-pressed={listening} disabled={generating || planning || proposingFile} onClick={()=>void dictate()}>{listening?"Finish dictation":"Dictate"}</GlassButton>{generating ? <GlassButton size="sm" type="button" className="stop-button" onClick={stopGeneration}>Stop response</GlassButton> : <GlassButton size="sm" type="submit" className="send-button" disabled={listening || !draft.trim() || executing || (!ollama?.running && !isFolderRequest(draft)) || planning || proposingFile}>Send <span>↗</span></GlassButton>}</form></div>
+          <div className="composer-area">{pendingAttachment && <div className="pending-attachment"><span>FILE CONTEXT</span><b>{pendingAttachment.name}</b><GlassButton size="sm" type="button" onClick={() => setPendingAttachment(null)}>Remove</GlassButton></div>}<form className="composer" onSubmit={(event) => void sendMessage(event)}><textarea ref={composer} maxLength={16000} aria-label="Message Pixel" placeholder={ollama?.running ? 'Ask anything…' : 'Choose AI in Settings'} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} disabled={executing || generating || planning || proposingFile} rows={2} /><GlassButton size="sm" type="button" className="microphone" aria-pressed={listening} disabled={generating || planning || proposingFile} onClick={()=>void dictate()}>{listening?"Finish dictation":"Dictate"}</GlassButton>{generating ? <GlassButton size="sm" type="button" className="stop-button" onClick={stopGeneration}>Stop response</GlassButton> : <GlassButton size="sm" type="submit" className="send-button" disabled={listening || !draft.trim() || executing || (!ollama?.running && !actionRequest(draft)) || planning || proposingFile}>Send <span>↗</span></GlassButton>}</form></div>
           <p className="chat-footnote">{ollama?.connection ? 'Messages and attachments go to '+ollama.connection.origin : 'Enter to send · Shift + Enter for a new line'}</p>
         </section> : view === 'tasks' ? <section className="tasks-view">
           <header className="tasks-header"><div><h1>Tasks</h1></div><GlassButton size="md" material="tinted" className="accent" onClick={() => void createTask()}>Create task</GlassButton></header>
@@ -969,7 +978,12 @@ function App() {
           setWorkspaceEntries([]);setFileSearchResults([]);setInspection(null);
           setOpenFilePath(null);setOpenFileContent('');setPendingAttachment(null);
           savedFile.current={path:null,content:''};
-          if(workspaceId)void loadWorkspaceDirectory(workspaceId,'');
+            void window.cortex.listWorkspaces().then(items=>{
+              setWorkspaces(items);
+              const current=items.find(g=>g.id===workspaceId)??items[0];
+              setWorkspaceId(current?.id??null);
+              if(current)void loadWorkspaceDirectory(current.id,'');
+            });
         }}/></div>}
       </main>
     </div>

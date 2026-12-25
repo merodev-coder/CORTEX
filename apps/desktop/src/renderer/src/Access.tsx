@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { GlassButton } from '../../../../visuals/controls/glass-button';
 
 export type Policy = {
-  grants: { id: string; root: string; quickCreate?: boolean }[];
+  developer?:boolean;
+  grants: { personal?:boolean; id: string; root: string; quickCreate?: boolean }[];
   protectedPaths: string[];
 };
-export type Change = {type:'list'|'file'|'folder'} | {type:'restore';path:string} |
+export type Change = {type:"personal";enabled:boolean} | {type:'list'|'file'|'folder'} | {type:'restore';path:string} |
   {type:'quick';id:string;enabled:boolean};
 
 export function Access({beforeChange,refresh}:{beforeChange:()=>boolean;refresh:()=>void}) {
@@ -20,7 +21,7 @@ export function Access({beforeChange,refresh}:{beforeChange:()=>boolean;refresh:
     try {
       const next=await window.cortex.accessSettings(change);
       setPolicy(next);
-      if (paths && JSON.stringify(next.protectedPaths)!==JSON.stringify(policy?.protectedPaths)) refresh();
+      if (change.type==="personal" || paths && JSON.stringify(next.protectedPaths)!==JSON.stringify(policy?.protectedPaths)) refresh();
     } catch {
       setError('Could not update access. Check the selected path and try again.');
     } finally {setBusy(false)}
@@ -28,7 +29,10 @@ export function Access({beforeChange,refresh}:{beforeChange:()=>boolean;refresh:
   useEffect(()=>{void update({type:'list'})},[]);
   return <section className="provider access">
     <h1>File access</h1>
-    <p>Choose a workspace in Files. Pixel can only browse folders you grant. Protected files and folders stay off limits even inside a workspace.</p>
+    <p>Pixel can browse the folders you allow. Protected files and folders stay off limits even inside a workspace.</p>
+    {policy?.developer&&<GlassButton disabled={busy} onClick={()=>void update({type:'personal',enabled:!policy.grants.some(g=>g.personal)})}>
+      {policy.grants.some(g=>g.personal)?'Turn off personal access':'Allow personal folders'}
+    </GlassButton>}
     <div className="access-actions">
       <GlassButton disabled={busy} onClick={()=>void update({type:'file'})}>Protect files</GlassButton>
       <GlassButton disabled={busy} onClick={()=>void update({type:'folder'})}>Protect folders</GlassButton>
@@ -39,7 +43,7 @@ export function Access({beforeChange,refresh}:{beforeChange:()=>boolean;refresh:
     </div>)}
     <p>Protection applies to future workspace access. It won’t erase earlier chats or copies. Git checks are disabled in workspaces containing protected paths.</p>
     <h2>Quick creation</h2>
-    <p>Let Pixel create new folders with up to eight TXT, MD, CSV or JSON files without another prompt. Source code still needs approval. Existing files stay untouched.</p>
+    <p>Personal access includes new code files and explicit replacements. Choose “Ask each time” to review changes. Separately granted workspaces still require approval for code and edits.</p>
     {policy?.grants.map(({id,root,quickCreate})=><div key={id} className="access-row">
       <code>{root}</code>
       <GlassButton size="sm" disabled={busy} onClick={()=>void update({type:'quick',id,enabled:!quickCreate})}>

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { appendFile, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 
-export interface WorkspaceGrant { id: string; name: string; root: string; quickCreate?: boolean }
+export interface WorkspaceGrant { id: string; name: string; root: string; quickCreate?: boolean; personal?: boolean }
 export interface WorkspaceEntry { name: string; kind: 'file' | 'directory' | 'symlink' | 'other'; size: number }
 
 const maxFileBytes = 2 * 1024 * 1024;
@@ -11,6 +11,23 @@ const maxSearchResults = 100;
 
 export class WorkspaceFileService {
   private grants = new Map<string, WorkspaceGrant>();
+  askedPersonal = false;
+
+  async setPersonal(roots:string[]){
+    const next=new Map([...this.grants].filter(([,g])=>!g.personal));
+    for(const directory of roots){
+      const root=await realpath(directory);
+      this.check(root);
+      if(!(await stat(root)).isDirectory() || [...next.values()].some(g=>g.root===root))continue;
+      const id=randomUUID();
+      next.set(id,{id,root,name:basename(root),personal:true,quickCreate:true});
+    }
+    const previous=this.grants,asked=this.askedPersonal;
+    this.grants=next;
+    this.askedPersonal=true;
+    try{await this.persist()}
+    catch(error){this.grants=previous;this.askedPersonal=asked;throw error}
+  }
 
   private excluded = new Set<string>();
   private writes = Promise.resolve();
@@ -66,6 +83,7 @@ export class WorkspaceFileService {
     }
     // Older installations stored just the grants array.
     const data = JSON.parse(stored);
+    this.askedPersonal=data?.askedPersonal===true;
     const saved = Array.isArray(data) ? data : data?.grants;
     const exclusions = Array.isArray(data) ? [] : data?.protectedPaths;
     if (!Array.isArray(saved) || !Array.isArray(exclusions) ||
@@ -79,7 +97,7 @@ export class WorkspaceFileService {
       if (typeof candidate.id !== 'string' || !/^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(candidate.id) || typeof candidate.root !== 'string') continue;
       try {
         const root = await realpath(candidate.root);
-        if (root === candidate.root && (await stat(root)).isDirectory()) this.grants.set(candidate.id, { id: candidate.id, root, name: basename(root) || root, quickCreate: candidate.quickCreate === true });
+        if (root === candidate.root && (await stat(root)).isDirectory()) this.grants.set(candidate.id, { id: candidate.id, root, name: basename(root) || root, quickCreate: candidate.quickCreate === true, ...(candidate.personal?{personal:true}:{}) });
       } catch { /* A moved or removed grant is ignored. */ }
     }
     await this.persist();
@@ -158,6 +176,13 @@ export class WorkspaceFileService {
       await writeFile(path, bytes, { flag: 'wx' });
     }
     return { size: bytes.byteLength };
+  }
+
+  async validateNewFile(id:string,requestedPath:string){
+    const path=await this.resolvePath(id,requestedPath,true);
+    try{await lstat(path)}
+    catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return;throw error}
+    throw new Error('File already exists');
   }
 
   async newTextFile(id: string, requestedPath: string): Promise<void> {
@@ -302,7 +327,7 @@ export class WorkspaceFileService {
   private async save(): Promise<void> {
     await mkdir(dirname(this.grantsFile), { recursive: true });
     const temporary = `${this.grantsFile}.${randomUUID()}.tmp`;
-    await writeFile(temporary, JSON.stringify({grants:this.listWorkspaces(), protectedPaths:this.protections()}, null, 2), { mode: 0o600 });
+    await writeFile(temporary, JSON.stringify({grants:this.listWorkspaces(), protectedPaths:this.protections(),askedPersonal:this.askedPersonal}, null, 2), { mode: 0o600 });
     try { await rename(temporary, this.grantsFile); }
     catch (error) { await rm(temporary, { force: true }).catch(() => undefined); throw error; }
   }

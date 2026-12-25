@@ -5,7 +5,7 @@ import {resolve,join} from 'node:path';
 import {browserCommand,fileCommand,actionRequest,location,folderPhrase} from './src/commands.js';
 import {folderPlan} from './src/folder-request.js';
 import {WorkspaceFileService} from './src/main/workspaces.js';
-import {saveRequest,generatedText} from './src/main/code-file.js';
+import {saveRequest,generatedText,starter} from './src/main/code-file.js';
 
 test('route direct requests and preserve chat questions',()=>{
   const folder='Create a folder in the desktop with the name hi.';
@@ -50,4 +50,29 @@ test('personal permission persists, create protects existing files and exclusion
   assert.equal(calls,2);
   await files.setPersonal([]);
   assert.equal(files.listWorkspaces().length,0);
+});
+test('spoken file requests can omit names without losing the destination',()=>{
+  for(const phrase of [
+    'Create a JavaScript file in the hi folder with some random code.',
+    'Make a file in the hi folder and put some JavaScript code in it',
+    'In the hi folder, create a file with some JavaScript',
+    'Save some JavaScript in a new file in the hi folder'
+  ])assert.deepEqual(fileCommand(phrase),{name:'script.js',folder:'hi',content:true,edit:false},phrase);
+  assert.equal(fileCommand('Create a file in that folder')?.folder,'same');
+  assert.equal(fileCommand('Create a JavaScript file called demo')?.name,'demo.js');
+  assert.equal(fileCommand('Create a Python file in that folder')?.name,'script.py');
+  assert.equal(fileCommand('Make a file explorer'),undefined);
+  assert.equal(fileCommand('Create a file named evil.exe'),undefined);
+  assert.equal(fileCommand('Edit a JavaScript file'),undefined);
+  const sample='Create a file with random JavaScript code';
+  assert.match(starter(sample,fileCommand(sample)!),/console.log/);
+});
+
+test('extract only the matching source from a multi-language reply',()=>{
+  const block=(lang:string,code:string)=>'\x60\x60\x60'+lang+'\n'+code+'\n\x60\x60\x60';
+  const code=block('javascript','console.log(42);');
+  const reply=['Copy this example:',code,'Run this:',block('bash','node example.js'),block('html','<html></html>')].join('\n');
+  assert.equal(generatedText(reply,'example.js'),'console.log(42);\n');
+  assert.equal(generatedText(reply,'example.py'),'');
+  assert.equal(generatedText(reply+'\n'+code,'example.js'),'');
 });

@@ -131,6 +131,7 @@ On first launch, choose **Allow personal folders** to grant access to your Windo
 
 - “Create a folder named hi on my Desktop” uses the Windows Desktop location.
 - “Create a file named script.js in the hi folder and put some JavaScript code in it” asks the configured model for text. Pixel writes it locally. New files cannot overwrite existing ones. Explicit edit requests replace the whole file and do not send its old contents to the model. Review code before running it.
+- “Create a JavaScript file in that folder with some random code” defaults to `script.js`. Other defaults include `script.py`, `index.html` and `notes.txt`. Give a different filename if the default already exists. When the model returns several fenced blocks, Pixel selects a single matching language. For simple JavaScript sample requests, Pixel can use a labeled local starter if no model is available.
 - “Open Brave and search YouTube for piano lessons” uses a standard Windows Brave installation. “Open YouTube” uses your default browser. These commands work without an AI key.
 
 The companion remembers the most recently created folder during the session. Type the location explicitly to override it. Pixel supports specific commands and does not run arbitrary model-generated shell instructions.

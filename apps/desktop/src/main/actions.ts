@@ -1,7 +1,7 @@
 import {browserCommand,fileCommand,folderPhrase,location} from '../commands.js';
 import {destination} from './personal.js';
 import {openBrowser} from './browser.js';
-import {saveRequest} from './code-file.js';
+import {saveRequest,starter} from './code-file.js';
 import {folderPlan,isFolderRequest} from '../folder-request.js';
 import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import { z } from 'zod';
@@ -56,8 +56,10 @@ export function registerActions(workspaces:WorkspaceFileService, request:(path:s
         const folder=same?'':command.folder??'';
         if(folder&&!segment.safeParse(folder).success)return 'Unsupported folder name.';
         const path=join(dest.base,folder,command.name);
-        if(command.content&&!model)return 'Connect an AI in Settings to generate file contents.';
+        const fallback=starter(text,command);
+        if(command.content&&!model&&!fallback)return 'Connect an AI in Settings to generate file contents.';
         return await saveRequest(workspaces,dest.grant,path,command,async()=>{
+          if(!model)return '';
           const messages=[
             {role:'system',content:'Generate only the complete text for '+command.name+'. The host handles file operations. Do not give instructions or describe your capabilities. Return one fenced code block without commentary. Never include commands to run the file.'},
             {role:'user',content:text}
@@ -66,7 +68,7 @@ export function registerActions(workspaces:WorkspaceFileService, request:(path:s
           return z.object({content:z.string()}).parse(response).content;
         },async()=> (await dialog.showMessageBox(win,{buttons:['Cancel',command.edit?'Replace':'Create'],defaultId:0,cancelId:0,
           message:(command.edit?'Replace contents of ':'Create ')+join(dest.grant.root,path)+'?'})).response===1,
-          ()=>!win.isDestroyed()&&win.isFocused());
+          ()=>!win.isDestroyed()&&win.isFocused(),fallback);
       }
       let candidate:unknown=localIntent(phrase);
       const direct=!!candidate;

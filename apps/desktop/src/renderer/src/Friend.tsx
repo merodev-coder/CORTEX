@@ -88,7 +88,7 @@ function Caption(){
       speech.current=window.cortex.dictate().then(words=>{
         if(!typed.current && !cancelled.current){
           edit(words);
-          report(words?'Review text · Enter to send':'No speech heard · Type or use Win + H');
+          report(words?'Review · Enter to send':'No speech heard · Type or use Win + H');
         }
         return words;
       }).catch(error=>{
@@ -124,8 +124,12 @@ function Caption(){
     finally{sending.current=false;setWaiting(false)}
   }
   return <form className="caption" ref={input} onSubmit={e=>{e.preventDefault();void send()}}>
-    <output role="status">{note||result}</output>
-    {note==='Listening…'&&<VoiceStrings live level={level}/>}
+    <div className="caption-line">
+      <span className="caption-signal" aria-hidden="true"><i/><i/><i/><i/><i/></span>
+      <output role="status">{note||result}</output>
+      {note==='Listening…'&&<VoiceStrings live level={level}/>}
+      {text&&!waiting&&<kbd aria-hidden="true">↵</kbd>}
+    </div>
     <textarea rows={2} onKeyDown={e=>{
         if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();if(!e.repeat)void send()}
       }} aria-label="Request for Pixel" placeholder="Speak or type…" maxLength={2000}

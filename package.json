@@ -9,6 +9,9 @@
     "apps/desktop"
   ],
   "scripts": {
+    "demo": "node --import tsx demo.mts",
+    "test:desktop": "node --import tsx --test apps/desktop/commands.test.ts apps/desktop/requests.test.ts apps/desktop/workspaces.test.ts apps/desktop/release.test.ts",
+    "verify": "npm run typecheck && npm run typecheck:website && npm run typecheck:desktop && npm test && npm run test:desktop && npm run demo",
     "package:windows": "npm run build:backend && npm run build:desktop && npm run package:windows -w @cortex/desktop",
     "dev:backend": "npm --workspace @cortex/backend run dev",
     "dev:website": "npm --workspace @cortex/website run dev",

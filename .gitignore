@@ -12,6 +12,7 @@ coverage/
 release/
 .pixel-keys/
 .agents/skills/
+.pixel-demo-*/
 out/
 .DS_Store
 Thumbs.db

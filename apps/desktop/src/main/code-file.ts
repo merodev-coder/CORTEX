@@ -30,7 +30,7 @@ export function starter(text:string,cmd:Command){
 }
 
 export async function saveRequest(files:WorkspaceFileService,grant:WorkspaceGrant,path:string,cmd:Command,
-  generate:()=>Promise<string>,confirm:()=>Promise<boolean>,active:()=>boolean,fallback='',literal?:string){
+  generate:(original?:string)=>Promise<string>,confirm:()=>Promise<boolean>,active:()=>boolean,fallback='',literal?:string){
   let before:Buffer|undefined;
   try{
     if(cmd.edit)before=await files.fileSnapshot(grant.id,path);
@@ -42,8 +42,14 @@ export async function saveRequest(files:WorkspaceFileService,grant:WorkspaceGran
   }
   let content=literal??'',local=false;
   if(cmd.content&&literal===undefined){
-    try{content=generatedText(await generate(),cmd.name)}
-    catch{if(!fallback)return 'AI connection failed. Check the provider and model. No file written.'}
+    if(before&&before.length>14000)return 'This file is too large for an AI edit. Use an exact replacement or append a line.';
+    try{
+      const reply=await generate(before?.toString('utf8'));
+      // Existing files must never be replaced with an unfenced chat response.
+      if(before&&!/^[ \t]*\x60{3}/m.test(reply))return 'The AI did not return a complete fenced file. Original unchanged.';
+      content=generatedText(reply,cmd.name);
+    }
+    catch(error){if(String(error).includes('Sharing cancelled'))return 'Cancelled. No file shared or changed.';if(!fallback)return 'AI connection failed. Check the provider and model. No file written.'}
     if(!content.trim()&&fallback){content=fallback;local=true}
   }
   if(cmd.content&&!content.trim())return 'No usable file content returned. Check your model in Settings.';
@@ -67,5 +73,18 @@ export async function appendLine(files:WorkspaceFileService,grant:WorkspaceGrant
   const gap=before.length&&before.at(-1)!==10?newline:'';
   const after=Buffer.concat([before,Buffer.from(gap+value+newline)]);
   if(!await files.replaceChecked(grant.id,path,before,after))return 'File changed. Nothing overwritten.';
+  return 'Updated '+join(grant.root,path);
+}
+
+export async function replaceText(files:WorkspaceFileService,grant:WorkspaceGrant,path:string,find:string,value:string,
+  confirm:()=>Promise<boolean>,active:()=>boolean){
+  const before=await files.fileSnapshot(grant.id,path);
+  const text=before.toString('utf8');
+  if(!find||!text.includes(find))return 'Text not found. Check spelling and capitalization.';
+  if(text.indexOf(find)!==text.lastIndexOf(find))return 'More than one match. Include more surrounding text.';
+  const next=Buffer.from(text.replace(find,()=>value));
+  if(!(grant.personal&&grant.quickCreate)&&!await confirm())return 'Cancelled.';
+  if(!active())return 'Cancelled when Pixel lost focus.';
+  if(!await files.replaceChecked(grant.id,path,before,next))return 'File changed. Nothing overwritten.';
   return 'Updated '+join(grant.root,path);
 }

@@ -74,6 +74,8 @@ function Caption(){
   const typed=useRef(false);
   const sending=useRef(false);
   const [capturing,setCapturing]=useState(false);
+  const submitSpeech=useRef(send);
+  submitSpeech.current=send;
   function start(){
     if(speech.current||sending.current||cancelled.current)return;
     typed.current=false;
@@ -84,7 +86,9 @@ function Caption(){
     speech.current=window.cortex.dictate().then(words=>{
       if(!typed.current && !cancelled.current){
         edit(words);
-        report(words?'Review · Enter to send':'No speech heard · Type or use Win + H');
+        if(!words.trim())report('No speech heard · Try again');
+        else if(document.hasFocus())void submitSpeech.current(words);
+        else report('Paused · Enter to send');
       }
       return words;
     }).catch(error=>{
@@ -108,17 +112,16 @@ function Caption(){
     if(document.hasFocus())start();else window.addEventListener('focus',start,{once:true});
     return ()=>{off();cancelled.current=true;window.removeEventListener('keydown',close);window.removeEventListener('focus',start)};
   },[]);
-  async function send(){
+  async function send(spoken?:string){
     if(sending.current)return;
+    if(spoken===undefined&&speech.current&&!typed.current){
+      await window.cortex.finishVoice().catch(()=>undefined);
+      return;
+    }
     sending.current=true;
     setWaiting(true);
     try{
-      let phrase=text.trim();
-      const pending=speech.current;
-      if(pending && !typed.current){
-        await window.cortex.finishVoice();
-        phrase=(await pending).trim();
-      }
+      const phrase=(spoken??text).trim();
       if(!phrase||cancelled.current)return;
       if(phrase.length>2000){report('Shorten your request to 2,000 characters.');return}
       report('Working…');

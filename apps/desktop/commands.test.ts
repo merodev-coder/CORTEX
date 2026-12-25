@@ -3,10 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile,mkdir,rm,writeFile,readdir} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
-import {needsChatModel,literalRequest,followUp,browserCommand,fileCommand,actionRequest,location,folderPhrase} from './src/commands.js';
+import {existingEdit,needsChatModel,literalRequest,followUp,browserCommand,fileCommand,actionRequest,location,folderPhrase} from './src/commands.js';
 import {folderPlan} from './src/folder-request.js';
 import {WorkspaceFileService} from './src/main/workspaces.js';
-import {appendLine,saveRequest,generatedText,starter} from './src/main/code-file.js';
+import {replaceText,appendLine,saveRequest,generatedText,starter} from './src/main/code-file.js';
 
 test('route direct requests and preserve chat questions',()=>{
   const folder='Create a folder in the desktop with the name hi.';
@@ -129,7 +129,7 @@ test('editing leaves the original intact if the file changes while AI is generat
   const path=join(dir,'main.js');
   await writeFile(path,'original');
   const result=await saveRequest(files,grant,'main.js',fileCommand('Replace main.js with a demo')!,
-    async()=>{await writeFile(path,'changed');return 'console.log(1);'},async()=>true,()=>true);
+    async()=>{await writeFile(path,'changed');return '\x60\x60\x60js\nconsole.log(1);\n\x60\x60\x60';},async()=>true,()=>true);
   assert.match(result,/File changed/);
   assert.equal(await readFile(path,'utf8'),'changed');
 });
@@ -146,4 +146,45 @@ test('offline templates and named file lists do not need a model',()=>{
   assert.equal(projectPlan('Create a Python project named ../outside'),undefined);
   const plan=folderPlan('Create a folder named zoo with a JavaScript file, a CSS file, and an HTML file');
   assert.deepEqual(plan?.files.map(f=>f.name),['script.js','styles.css','index.html']);
+});
+
+test('spoken browser and current-file commands route locally',()=>{
+  for(const command of ['Open Brave browser and search up YouTube.','Yeah, open Brave browser and search up YouTube','Open Brave, then search up You Tube']){
+    assert.deepEqual(browserCommand(command),{brave:true,url:'https://www.youtube.com/'});
+    assert.equal(needsChatModel(command),false);
+  }
+  assert.equal(browserCommand('Open Brave browser and search up YouTube for CSS grid')?.url,'https://www.youtube.com/results?search_query=CSS%20grid');
+  assert.equal(existingEdit('Edit that file and add a greeting function')?.target.last,true);
+  assert.equal(existingEdit('Put some JavaScript code in it')?.operation.kind,'generate');
+  assert.deepEqual(existingEdit('Change hello to goodbye in notes dot txt')?.operation,{kind:'replace',find:'hello',value:'goodbye'});
+  assert.equal(existingEdit('Append a second line to notes.txt')?.operation.kind,'append');
+  assert.equal(existingEdit('How do I edit this file?'),undefined);
+  assert.equal(existingEdit('Create a file in the hi folder and put JavaScript in it'),undefined);
+  assert.equal(existingEdit('Edit ../secret.txt and add this'),undefined);
+  assert.equal(needsChatModel('Edit that file and change hello to goodbye'),false);
+  assert.equal(needsChatModel('Edit script.js to add a function'),true);
+});
+
+test('literal changes, generated changes and undo operate on the checked contents',async t=>{
+  const dir=await mkdtemp(resolve('.pixel-replace-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const files=new WorkspaceFileService(join(dir,'grants.json'));
+  await files.initialize();
+  const grant=await files.grantDirectory(dir);
+  const path=join(dir,'app.js');
+  const yes=()=>true,confirm=async()=>true;
+  await writeFile(path,'// title\nconst x = 1;\n');
+  const swap=(find:string,value:string)=>replaceText(files,grant,'app.js',find,value,confirm,yes);
+  assert.match(await swap('title','demo'),/^Updated/);
+  assert.match(await swap('missing','oops'),/not found/);
+  const cmd=fileCommand('Edit app.js and add a function')!;
+  const reply=await saveRequest(files,grant,'app.js',cmd,async original=>{
+    assert.equal(original,'// demo\nconst x = 1;\n');
+    return '\x60\x60\x60js\n'+original+'function getX(){return x;}\n\x60\x60\x60';
+  },confirm,yes);
+  assert.match(reply,/^Updated/);
+  assert.match(await readFile(path,'utf8'),/function getX/);
+  await files.undoLastEdit(confirm,yes);
+  assert.equal(await readFile(path,'utf8'),'// demo\nconst x = 1;\n');
+  assert.match(await swap(' ','-'),/More than one/);
 });

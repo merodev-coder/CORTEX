@@ -119,7 +119,6 @@ function App() {
   const [inspectionTarget,setInspectionTarget] = useState('');
   const composer = React.useRef<HTMLTextAreaElement>(null);
   const cancelledVoice = React.useRef(false);
-  const sendOnFinish = React.useRef(false);
   useEffect(()=>window.cortex.onActivate(()=>{
     setView('chat');
     requestAnimationFrame(()=>composer.current?.focus());
@@ -133,7 +132,6 @@ function App() {
   async function dictate(){
     if(listening){await window.cortex.finishVoice();return;}
     cancelledVoice.current=false;
-    sendOnFinish.current=false;
     setLevels([]);
     setListening(true);
     requestAnimationFrame(()=>composer.current?.focus());
@@ -145,7 +143,10 @@ function App() {
       else {
         const words=((composer.current?.value??draft)+' '+transcript).trim().slice(0,16000);
         setDraft(words);
-        if(sendOnFinish.current)await submitText(words);
+        setListening(false);
+        if(!document.hasFocus()||draft.trim()||pendingAttachment||words!==transcript.trim()){
+          setError('Dictation added to your draft. Review it before sending.');
+        }else await submitText(words);
         requestAnimationFrame(()=>composer.current?.focus());
       }
     } catch (reason) {
@@ -580,7 +581,7 @@ function App() {
 
   const sendMessage = async (event: React.FormEvent) => {
     event.preventDefault();
-    if(listening){sendOnFinish.current=true;await window.cortex.finishVoice();return}
+    if(listening){await window.cortex.finishVoice();return}
     if(executing||generating||planning||proposingFile)return;
     await submitText(draft);
   };

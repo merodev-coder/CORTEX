@@ -21,7 +21,7 @@ After setup, local chat, task storage and workspace tools can run without Wi-Fi 
 
 Pixel walks along the bottom of the current monitor and occasionally does a backflip. Drag and release to drop him, or flick to throw. He bounces off screen edges and lands above the taskbar. Windows reduced motion keeps him stationary and skips the bounce.
 
-Voice input uses Windows speech recognition. Pixel sends text to the selected chat model after submission. Use **Finish dictation** in chat to keep the transcript, edit it and press Enter. Windows needs a speech language, a default microphone and microphone access for desktop apps.
+The public release uses Windows speech recognition. For Pixel Developer, see the private preview section below. Pixel sends text to the selected chat model after submission. Use **Finish dictation** in chat to keep the transcript, edit it and press Enter. Windows needs a speech language, a default microphone and microphone access for desktop apps.
 
 In chat or beside the character, try “Create a folder called Demo and create a file named notes.txt inside it”. Pixel uses the selected workspace or opens the folder picker. Simple commands create empty files locally. Source code and more complex requests may require a model and confirmation.
 
@@ -86,7 +86,7 @@ Connect the `pixel` Worker to `main` with the repository root (`/`) as the worki
 
 Click the pixel character to speak or drag it anywhere on the desktop. Hide it in Settings. With Pixel open or minimized, double-tap **Left Alt** to speak directly to the character. Pixel takes short walks when idle and pauses near the pointer. Windows reduced motion disables walking. Press Escape to dismiss it. The sidebar toggle remembers your layout across restarts. Settings lets you switch to a mouse side button, a keyboard combination or no trigger. The Alt and mouse triggers still reach the foreground application. A registered keyboard shortcut can override an application shortcut.
 
-Pixel uses Windows speech recognition for one phrase. Press Enter to submit in either mode. If Windows cannot hear you, check the default input device and desktop microphone permissions, or type in the field. Try “Open Paint and draw a cat” or type “Create a folder named Notes with ideas.txt and todo.md”. Choose a workspace granted in Files first for folder requests. Paint requires confirmation. New folders ask unless quick creation is enabled. The cat is a fixed pointer drawing on a new canvas. Escape or a focus change interrupts it. The panel supports up to eight new TXT, MD, CSV or JSON files per new folder. It reports partial completion if a write fails.
+The public release uses Windows speech recognition for one phrase. Press Enter to submit in either mode. If Windows cannot hear you, check the default input device and desktop microphone permissions, or type in the field. Try “Open Paint and draw a cat” or type “Create a folder named Notes with ideas.txt and todo.md”. Choose a workspace granted in Files first for folder requests. Paint requires confirmation. New folders ask unless quick creation is enabled. The cat is a fixed pointer drawing on a new canvas. Escape or a focus change interrupts it. The panel supports up to eight new TXT, MD, CSV or JSON files per new folder. It reports partial completion if a write fails.
 
 ### Use an API without Ollama
 
@@ -125,16 +125,22 @@ The **Tasks** page also lets you create and manually track tasks with state tran
 
 ## Private Windows speech preview
 
-Pixel Developer installs alongside Pixel with separate settings, folder permissions and conversation storage. It skips public app updates. Exit the regular app before trying shared shortcuts. Click the character and speak English. Press Enter once to finish, transcribe and send. To review first, pause for about 0.9 seconds and wait for the transcript. Esc closes the bubble.
+Pixel Developer installs alongside Pixel with separate settings, folder permissions and conversation storage. It skips public app updates. Exit the regular app before trying shared shortcuts. Click the character and speak English. Pause for about 0.9 seconds to finish speaking. Pixel transcribes and sends automatically while focused. Enter can end recording early. Esc closes the bubble. Typing in the bubble cancels automatic submission. In the main window, existing drafts and attachments still need review.
 
 On first launch, choose **Allow personal folders** to grant access to your Windows profile and the personal libraries listed in the prompt. App data, selected credential directories and your protected paths are excluded. Settings → File access lets you disable this grant, protect additional files or folders, and require prompts. Separately granted workspaces retain their own permissions.
 
 - “Create a folder named hi on my Desktop” uses the Windows Desktop location.
-- “Create a file named script.js in the hi folder and put some JavaScript code in it” asks the configured model for text. Pixel writes it locally. New files cannot overwrite existing ones. Explicit edit requests replace the whole file and do not send its old contents to the model. Review code before running it.
+- “Create a file named script.js in the hi folder and put some JavaScript code in it” asks the configured model for text. Pixel writes it locally. New files cannot overwrite existing ones. For AI edits, Pixel includes the target file (up to 14,000 bytes). Pixel asks before sharing nonempty file contents with an external provider for the first time in a session. A generated replacement must be fenced and the original must still match. Review code before running it.
 - “Create a JavaScript file in that folder with some random code” defaults to `script.js`. Other defaults include `script.py`, `index.html` and `notes.txt`. Give a different filename if the default already exists. When the model returns several fenced blocks, Pixel selects a single matching language. For simple JavaScript sample requests, Pixel can use a labeled local starter if no model is available.
 - “Open Brave and search YouTube for piano lessons” uses a standard Windows Brave installation. “Open YouTube” uses your default browser. These commands work without an AI key.
 
 The companion remembers the most recently created folder during the session. Type the location explicitly to override it. Pixel supports specific commands and does not run arbitrary model-generated shell instructions.
+
+#### Edit an existing file
+
+- “Edit that file and add a greeting function” targets the most recent single file. Name a file such as “Edit script.js in the hi folder and add error handling” to select it directly.
+- “Change apples to oranges in notes.txt” replaces a single exact match locally. “Append tomorrow at noon to notes.txt” adds a line. Both support undo.
+- “Open Brave browser and search up YouTube” opens YouTube in Brave. “Open Brave and search YouTube for Node.js tutorials” opens the search results.
 
 #### Try a project offline
 

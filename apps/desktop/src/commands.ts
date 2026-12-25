@@ -1,3 +1,4 @@
+import {editRequest,editTarget} from './edit-request.js';
 import {projectPlan} from './project-request.js';
 import {folderPlan,isFolderRequest} from './folder-request.js';
 
@@ -7,7 +8,9 @@ function normalize(text:string){
 }
 
 export function browserCommand(text:string){
-  const phrase=normalize(text);
+  const phrase=normalize(text).replace(/^(?:okay|yeah|now)[, ]+/i,'')
+    .replace(/\bbrave(?: browser)?[,.;]? (?:and )?(?:then )?search up\b/i,'Brave and search for')
+    .replace(/\bsearch (?:up|for) (?:on )?you\s?tube for /i,'search YouTube for ');
   const brave=/^(?:launch|open|start) (?:the )?brave(?: browser)?(?:[,.]? (?:and (?:then )?)?(.+))?$/i.exec(phrase);
   const task=brave?brave[1]?.replace(/^use (?:its|the) search bar to /i,''):phrase;
   if(!task&&brave)return {brave:true,url:''};
@@ -96,13 +99,23 @@ export function followUp(text:string){
   if(append)return {kind:'append',value:append[1]} as const;
 }
 
+export function existingEdit(text:string){
+  const parsed=editRequest(text);
+  if(!parsed)return;
+  const {phrase,place}=location(parsed.target);
+  const target=editTarget(phrase);
+  if(target)return {...parsed,target,place};
+}
+
 export function actionRequest(text:string){
-  return !!(projectPlan(folderPhrase(text))||followUp(text)||literalRequest(text)||browserCommand(text)||fileCommand(text)||isFolderRequest(folderPhrase(text))||
+  return !!(existingEdit(text)||projectPlan(folderPhrase(text))||followUp(text)||literalRequest(text)||browserCommand(text)||fileCommand(text)||isFolderRequest(folderPhrase(text))||
     /^(?:open|launch|start) (?:microsoft |ms )?paint\b/i.test(normalize(text)));
 }
 
 // Local actions shouldn't wait for a sleeping Ollama server or a cloud connection.
 export function needsChatModel(text:string){
+  const edit=existingEdit(text);
+  if(edit)return edit.operation.kind==='generate';
   if(followUp(text)||literalRequest(text)||browserCommand(text))return false;
   const cmd=fileCommand(text);
   if(cmd)return cmd.content;
